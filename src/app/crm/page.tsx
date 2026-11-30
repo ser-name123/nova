@@ -18,13 +18,14 @@ import {
   Target,
   Trash2,
   TrendingUp,
+  Upload,
   UserPlus,
   Users,
   X,
 } from "lucide-react";
 import { MiniSparkline } from "@/components/charts/MiniCharts";
 
-type Priority = "Hot" | "Warm" | "Cold";
+type Priority = string;
 type Lead = {
   id: string;
   name: string;
@@ -37,6 +38,15 @@ type Lead = {
   valueNum: number;
   email: string;
   phone: string;
+  jobTitle?: string;
+  website?: string;
+  owner?: string;
+  followUp?: string;
+  tags?: string[];
+  notes?: string;
+  score?: number;
+  timeline?: string;
+  attachments?: { name: string; size: string; category: string }[];
 };
 
 const STAGES = ["New", "Contacted", "Interested", "Meeting Scheduled", "Proposal Sent", "Negotiation", "Won"];
@@ -74,10 +84,119 @@ export default function CrmPage() {
 
   const [name, setName] = useState("");
   const [company, setCompany] = useState("");
+  const [jobTitle, setJobTitle] = useState("");
+  const [email, setEmail] = useState("");
+  const [phone, setPhone] = useState("");
+  const [website, setWebsite] = useState("");
   const [service, setService] = useState("Website + SEO");
   const [source, setSource] = useState("Manual Entry");
+  const [stage, setStage] = useState("New");
   const [priority, setPriority] = useState<Priority>("Hot");
   const [value, setValue] = useState("1.50");
+  const [owner, setOwner] = useState("Auto-Assign (Round Robin)");
+  const [followUp, setFollowUp] = useState("");
+  const [tags, setTags] = useState<string[]>(["Retainer"]);
+  const [notes, setNotes] = useState("");
+  const [countryOptions, setCountryOptions] = useState([
+    "India (GST)",
+    "UAE / Dubai (Export)",
+    "USA (Export)",
+    "UK (Export)",
+    "Europe / Other",
+  ]);
+  const [industryOptions, setIndustryOptions] = useState([
+    "Real Estate & Infra",
+    "Healthcare & Clinics",
+    "E-Commerce & Retail",
+    "SaaS & IT Services",
+    "Finance & Advisory",
+    "Logistics & Manufacturing",
+  ]);
+  const [billingOptions, setBillingOptions] = useState([
+    "One-Time Project",
+    "Monthly Retainer",
+    "Hybrid (Setup + MRR)",
+  ]);
+  const [addingField, setAddingField] = useState<
+    | "country"
+    | "industry"
+    | "billing"
+    | "timeline"
+    | "priority"
+    | "service"
+    | "currency"
+    | "source"
+    | "stage"
+    | "tag"
+    | null
+  >(null);
+  const [tagOptions, setTagOptions] = useState<string[]>([
+    "High Budget",
+    "Retainer",
+    "Urgent",
+    "SEO",
+    "Paid Ads",
+    "Enterprise",
+  ]);
+  const [serviceOptions, setServiceOptions] = useState<string[]>([
+    "Website Dev",
+    "Technical SEO",
+    "Local SEO (GMB)",
+    "Google Ads",
+    "Meta Ads",
+    "TikTok Ads",
+    "LinkedIn Ads",
+    "WhatsApp Bot",
+    "Hosting & M365",
+  ]);
+  const [timelineOptions, setTimelineOptions] = useState([
+    "Immediate (<15d)",
+    "This Month",
+    "Next Quarter",
+  ]);
+  const [priorityOptions, setPriorityOptions] = useState<string[]>([
+    "Hot",
+    "Warm",
+    "Cold",
+  ]);
+  const [customOptionVal, setCustomOptionVal] = useState("");
+  const [country, setCountry] = useState("India (GST)");
+  const [city, setCity] = useState("");
+  const [industry, setIndustry] = useState("Real Estate & Infra");
+  const [companySize, setCompanySize] = useState("11–50");
+  const [servicesMulti, setServicesMulti] = useState<string[]>(["Website Dev", "Technical SEO"]);
+  const [billingModel, setBillingModel] = useState<string>("Hybrid (Setup + MRR)");
+  const [currency, setCurrency] = useState<string>("INR");
+  const [currencyOptions, setCurrencyOptions] = useState<string[]>([
+    "INR",
+    "USD",
+    "AED",
+    "GBP",
+    "EUR",
+  ]);
+  const [sourceOptions, setSourceOptions] = useState<string[]>([
+    "Manual Entry",
+    "Website Form",
+    "Meta Lead Form",
+    "Google Ads",
+    "WhatsApp Bot",
+    "LinkedIn Lead Gen",
+    "Referral",
+  ]);
+  const [stageOptions, setStageOptions] = useState<string[]>([...STAGES, "Lost"]);
+  const [mrrValue, setMrrValue] = useState("0.45");
+  const [utmCampaign, setUtmCampaign] = useState("");
+  const [lostReason, setLostReason] = useState("Price / Budget Mismatch");
+  const [preferredChannel, setPreferredChannel] = useState<"WhatsApp" | "Phone" | "Email" | "Meet">("WhatsApp");
+  const [autoFollowUp2d, setAutoFollowUp2d] = useState(true);
+  const [autoWelcomeMsg, setAutoWelcomeMsg] = useState(true);
+  const [timeline, setTimeline] = useState("Immediate (<15d)");
+  const [budgetConfirmed, setBudgetConfirmed] = useState(true);
+  const [decisionMaker, setDecisionMaker] = useState(true);
+  const [attachments, setAttachments] = useState<
+    { name: string; size: string; category: string }[]
+  >([]);
+  const [draggedId, setDraggedId] = useState<string | null>(null);
 
   function notify(msg: string) {
     setToast(msg);
@@ -111,14 +230,117 @@ export default function CrmPage() {
     { label: "Conversion", value: `${stats.conv}%`, delta: "MTD", color: "#1677e8", spark: [20, 24, 22, 28, 26, stats.conv] },
   ];
 
-  function openCreate() {
-    setEditingId(null);
+  function resetForm() {
     setName("");
     setCompany("");
+    setJobTitle("");
+    setEmail("");
+    setPhone("");
+    setWebsite("");
     setService("Website + SEO");
     setSource("Manual Entry");
+    setStage("New");
     setPriority("Hot");
     setValue("1.50");
+    setOwner("Auto-Assign (Round Robin)");
+    setFollowUp("");
+    setTags(["Retainer"]);
+    setNotes("");
+    setCountry("India (GST)");
+    setCity("");
+    setIndustry("Real Estate & Infra");
+    setCompanySize("11–50");
+    setServicesMulti(["Website Dev", "Technical SEO"]);
+    setBillingModel("Hybrid (Setup + MRR)");
+    setCurrency("INR");
+    setMrrValue("0.45");
+    setUtmCampaign("");
+    setLostReason("Price / Budget Mismatch");
+    setPreferredChannel("WhatsApp");
+    setAutoFollowUp2d(true);
+    setAutoWelcomeMsg(true);
+    setAttachments([]);
+  }
+
+  function handleFileSelect(files: FileList | null) {
+    if (!files || files.length === 0) return;
+    const next = Array.from(files).map((f) => ({
+      name: f.name,
+      size:
+        f.size >= 1024 * 1024
+          ? `${(f.size / (1024 * 1024)).toFixed(1)} MB`
+          : `${Math.max(1, Math.round(f.size / 1024))} KB`,
+      category: "RFP / Brief",
+    }));
+    setAttachments((prev) => [...prev, ...next]);
+  }
+
+  function addCustomOption(
+    field:
+      | "country"
+      | "industry"
+      | "billing"
+      | "timeline"
+      | "priority"
+      | "service"
+      | "currency"
+      | "source"
+      | "stage"
+      | "tag"
+  ) {
+    const val = customOptionVal.trim();
+    if (!val) return;
+    if (field === "country") {
+      if (!countryOptions.includes(val)) setCountryOptions((p) => [...p, val]);
+      setCountry(val);
+    } else if (field === "industry") {
+      if (!industryOptions.includes(val)) setIndustryOptions((p) => [...p, val]);
+      setIndustry(val);
+    } else if (field === "billing") {
+      if (!billingOptions.includes(val)) setBillingOptions((p) => [...p, val]);
+      setBillingModel(val);
+    } else if (field === "timeline") {
+      if (!timelineOptions.includes(val)) setTimelineOptions((p) => [...p, val]);
+      setTimeline(val);
+    } else if (field === "service") {
+      if (!serviceOptions.includes(val)) setServiceOptions((p) => [...p, val]);
+      if (!servicesMulti.includes(val)) {
+        const next = [...servicesMulti, val];
+        setServicesMulti(next);
+        setService(next.join(" + "));
+      }
+    } else if (field === "currency") {
+      const code = val.toUpperCase();
+      if (!currencyOptions.includes(code)) setCurrencyOptions((p) => [...p, code]);
+      setCurrency(code);
+    } else if (field === "source") {
+      if (!sourceOptions.includes(val)) setSourceOptions((p) => [...p, val]);
+      setSource(val);
+    } else if (field === "stage") {
+      if (!stageOptions.includes(val)) setStageOptions((p) => [...p, val]);
+      setStage(val);
+    } else if (field === "tag") {
+      if (!tagOptions.includes(val)) setTagOptions((p) => [...p, val]);
+      if (!tags.includes(val)) setTags((p) => [...p, val]);
+    } else {
+      if (!priorityOptions.includes(val)) setPriorityOptions((p) => [...p, val]);
+      setPriority(val);
+    }
+    setCustomOptionVal("");
+    setAddingField(null);
+  }
+
+  function toggleServiceChip(srv: string) {
+    setServicesMulti((prev) => {
+      const next = prev.includes(srv) ? prev.filter((x) => x !== srv) : [...prev, srv];
+      if (next.length > 0) setService(next.join(" + "));
+      return next;
+    });
+  }
+
+  function openCreate() {
+    setEditingId(null);
+    resetForm();
     setModalOpen(true);
   }
 
@@ -126,23 +348,82 @@ export default function CrmPage() {
     setEditingId(lead.id);
     setName(lead.name);
     setCompany(lead.company);
+    setJobTitle(lead.jobTitle ?? "");
+    setEmail(lead.email);
+    setPhone(lead.phone);
+    setWebsite(lead.website ?? "");
     setService(lead.service);
     setSource(lead.source);
+    setStage(lead.stage);
     setPriority(lead.priority);
     setValue(String(lead.valueNum));
+    setOwner(lead.owner ?? "Aarav Sharma");
+    setFollowUp(lead.followUp ?? "");
+    setTags(lead.tags ?? []);
+    setNotes(lead.notes ?? "");
     setDetail(null);
     setModalOpen(true);
   }
 
-  function handleAddLead(e: React.FormEvent) {
-    e.preventDefault();
+  const duplicateMatch = useMemo(() => {
+    if (editingId) return null;
+    const e = email.trim().toLowerCase();
+    const c = company.trim().toLowerCase();
+    const p = phone.trim();
+    if (!e && c.length < 3 && p.length < 5) return null;
+    return (
+      leads.find(
+        (l) =>
+          (e && l.email.toLowerCase() === e) ||
+          (c.length >= 3 && l.company.toLowerCase() === c) ||
+          (p.length >= 5 && l.phone.includes(p))
+      ) ?? null
+    );
+  }, [email, company, phone, leads, editingId]);
+
+  function toggleTag(t: string) {
+    setTags((prev) => (prev.includes(t) ? prev.filter((x) => x !== t) : [...prev, t]));
+  }
+
+  const liveScore = useMemo(() => {
+    let s = priority === "Hot" ? 35 : priority === "Warm" ? 20 : 10;
+    const v = parseFloat(value) || 0;
+    if (v >= 2) s += 20;
+    else if (v >= 1) s += 12;
+    if (email.includes("@")) s += 10;
+    if (phone.trim().length >= 8) s += 10;
+    if (website.trim().length >= 5) s += 5;
+    if (budgetConfirmed) s += 10;
+    if (decisionMaker) s += 10;
+    return Math.min(100, s);
+  }, [priority, value, email, phone, website, budgetConfirmed, decisionMaker]);
+
+  function saveLead(keepOpen = false) {
     if (!name.trim() || !company.trim()) return;
     const v = parseFloat(value) || 1.5;
     if (editingId) {
       setLeads((prev) =>
         prev.map((l) =>
           l.id === editingId
-            ? { ...l, name: name.trim(), company: company.trim(), service, source, priority, value: `₹${v.toFixed(2)}L`, valueNum: v }
+            ? {
+                ...l,
+                name: name.trim(),
+                company: company.trim(),
+                jobTitle: jobTitle.trim(),
+                email: email.trim() || l.email,
+                phone: phone.trim() || l.phone,
+                website: website.trim(),
+                service,
+                source,
+                stage,
+                priority,
+                value: `₹${v.toFixed(2)}L`,
+                valueNum: v,
+                owner,
+                followUp,
+                tags,
+                notes: notes.trim(),
+              }
             : l
         )
       );
@@ -150,22 +431,43 @@ export default function CrmPage() {
       notify(`Lead ${editingId} updated.`);
       return;
     }
+    const assignedOwner =
+      owner === "Auto-Assign (Round Robin)" ? "Aarav Sharma" : owner;
     const newLead: Lead = {
       id: `LD-${410 + leads.length}`,
       name: name.trim(),
       company: company.trim(),
+      jobTitle: jobTitle.trim(),
       service,
       source,
       priority,
-      stage: "New",
+      stage,
       value: `₹${v.toFixed(2)}L`,
       valueNum: v,
-      email: `${name.trim().toLowerCase().split(" ")[0]}@${company.trim().toLowerCase().replace(/\s+/g, "")}.com`,
-      phone: "+91 9•••• •••••",
+      email: email.trim() || `${name.trim().toLowerCase().replace(/\s+/g, ".")}@company.com`,
+      phone: phone.trim() || "+91 98000 00000",
+      website: website.trim(),
+      owner: assignedOwner,
+      followUp,
+      tags,
+      notes: notes.trim(),
+      score: liveScore,
+      timeline,
+      attachments,
     };
     setLeads((prev) => [newLead, ...prev]);
-    setModalOpen(false);
-    notify(`Lead ${newLead.name} (${newLead.id}) added to pipeline.`);
+    if (keepOpen) {
+      resetForm();
+      notify(`Lead ${newLead.name} (${newLead.id}) saved · Ready for next!`);
+    } else {
+      setModalOpen(false);
+      notify(`Lead ${newLead.name} (${newLead.id}) assigned to ${assignedOwner}.`);
+    }
+  }
+
+  function handleAddLead(e: React.FormEvent) {
+    e.preventDefault();
+    saveLead(false);
   }
 
   function deleteLead(id: string) {
@@ -275,7 +577,17 @@ export default function CrmPage() {
             const items = visible.filter((l) => l.stage === stage);
             const colValue = items.reduce((s, l) => s + l.valueNum, 0);
             return (
-              <div key={stage} className="rounded-xl border border-surface-border bg-surface/60 p-3">
+              <div
+                key={stage}
+                onDragOver={(e) => e.preventDefault()}
+                onDrop={() => {
+                  if (draggedId) {
+                    moveToStage(draggedId, stage);
+                    setDraggedId(null);
+                  }
+                }}
+                className="rounded-xl border border-surface-border bg-surface/60 p-3"
+              >
                 <div className="mb-2.5">
                   <div className="flex items-center justify-between">
                     <span className="text-xs font-semibold text-foreground">{stage}</span>
@@ -287,7 +599,12 @@ export default function CrmPage() {
                   {items.map((l) => {
                     const PIcon = PRIORITY_ICON[l.priority];
                     return (
-                      <div key={l.id} className="group rounded-lg border border-surface-border bg-surface p-3 transition-colors hover:border-brand-primary/40">
+                      <div
+                        key={l.id}
+                        draggable
+                        onDragStart={() => setDraggedId(l.id)}
+                        className="group cursor-grab rounded-lg border border-surface-border bg-surface p-3 transition-colors hover:border-brand-primary/40 active:cursor-grabbing"
+                      >
                         <button type="button" onClick={() => setDetail(l)} className="w-full text-left">
                           <p className="text-xs font-semibold text-foreground">{l.name}</p>
                           <p className="text-[10px] text-muted">{l.company}</p>
@@ -432,50 +749,991 @@ export default function CrmPage() {
         </div>
       )}
 
-      {/* ADD LEAD MODAL */}
+      {/* ENTERPRISE ADD / EDIT LEAD DRAWER */}
       {modalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 px-4 backdrop-blur-xs" onClick={() => setModalOpen(false)}>
-          <form onSubmit={handleAddLead} onClick={(e) => e.stopPropagation()} className="w-full max-w-md space-y-4 rounded-2xl border border-surface-border bg-surface p-6 shadow-2xl">
-            <div className="flex items-center justify-between">
-              <h2 className="text-base font-bold">{editingId ? "Edit Lead" : "Add Manual Lead"}</h2>
-              <button type="button" onClick={() => setModalOpen(false)} className="rounded-lg p-1 text-muted hover:text-foreground"><X className="h-4 w-4" /></button>
-            </div>
-            <div className="space-y-3">
-              <input autoFocus required value={name} onChange={(e) => setName(e.target.value)} placeholder="Contact Name" className="w-full rounded-xl border border-surface-border bg-background px-3 py-2 text-sm focus:border-brand-primary focus:outline-none" />
-              <input required value={company} onChange={(e) => setCompany(e.target.value)} placeholder="Company Name" className="w-full rounded-xl border border-surface-border bg-background px-3 py-2 text-sm focus:border-brand-primary focus:outline-none" />
-              <div className="grid grid-cols-2 gap-3">
-                <select value={service} onChange={(e) => setService(e.target.value)} className="rounded-xl border border-surface-border bg-background px-3 py-2 text-xs focus:border-brand-primary focus:outline-none">
-                  <option>Website + SEO</option>
-                  <option>Google &amp; Meta Ads</option>
-                  <option>WhatsApp Automation</option>
-                  <option>Hosting &amp; Cloud</option>
-                  <option>Full Digital Retainer</option>
-                </select>
-                <select value={source} onChange={(e) => setSource(e.target.value)} className="rounded-xl border border-surface-border bg-background px-3 py-2 text-xs focus:border-brand-primary focus:outline-none">
-                  <option>Manual Entry</option>
-                  <option>Website Form</option>
-                  <option>Meta Lead Form</option>
-                  <option>Google Ads</option>
-                  <option>WhatsApp Bot</option>
-                  <option>Referral</option>
-                </select>
+        <div
+          className="fixed inset-0 z-50 flex items-end justify-end bg-black/55 backdrop-blur-xs sm:items-stretch"
+          onClick={() => setModalOpen(false)}
+        >
+          <form
+            onSubmit={handleAddLead}
+            onClick={(e) => e.stopPropagation()}
+            className="flex h-[92vh] w-full flex-col rounded-t-3xl border-t border-surface-border bg-surface shadow-2xl sm:h-full sm:max-w-xl sm:rounded-none sm:border-t-0 sm:border-l"
+          >
+            {/* Header */}
+            <div className="flex items-center justify-between border-b border-surface-border px-6 py-4">
+              <div>
+                <div className="flex items-center gap-2">
+                  <span className="text-[10px] font-bold tracking-wider text-brand-teal uppercase dark:text-brand-green">
+                    CRM · Enterprise Lead Intake
+                  </span>
+                  <span className="rounded-full bg-brand-green/15 px-2 py-0.5 text-[10px] font-bold tabular-nums text-brand-teal dark:text-brand-green">
+                    Lead Score: {liveScore}/100
+                  </span>
+                </div>
+                <h2 className="mt-0.5 text-base font-bold">
+                  {editingId ? `Edit Lead · ${editingId}` : "Create New Lead"}
+                </h2>
               </div>
-              <div className="grid grid-cols-2 gap-3">
-                <select value={priority} onChange={(e) => setPriority(e.target.value as Priority)} className="rounded-xl border border-surface-border bg-background px-3 py-2 text-xs focus:border-brand-primary focus:outline-none">
-                  <option value="Hot">Hot</option>
-                  <option value="Warm">Warm</option>
-                  <option value="Cold">Cold</option>
-                </select>
-                <div className="relative">
-                  <span className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-xs text-muted">₹</span>
-                  <input value={value} onChange={(e) => setValue(e.target.value)} placeholder="1.50" className="w-full rounded-xl border border-surface-border bg-background py-2 pr-7 pl-6 text-sm focus:border-brand-primary focus:outline-none" />
-                  <span className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-xs text-muted">L</span>
+              <button
+                type="button"
+                onClick={() => setModalOpen(false)}
+                className="rounded-lg p-1.5 text-muted hover:bg-background hover:text-foreground"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            {/* Body */}
+            <div className="flex-1 space-y-5 overflow-y-auto px-6 py-5">
+              {duplicateMatch && (
+                <div className="rounded-xl border border-amber-500/35 bg-amber-500/10 px-3.5 py-2.5 text-xs text-amber-500">
+                  Possible duplicate detected:{" "}
+                  <span className="font-semibold">
+                    {duplicateMatch.name} ({duplicateMatch.company} · {duplicateMatch.id})
+                  </span>
+                </div>
+              )}
+
+              {/* Section 1: Contact & Company */}
+              <div className="space-y-3">
+                <p className="text-[11px] font-bold tracking-wider text-muted uppercase">
+                  1. Contact, Company &amp; Geography
+                </p>
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <div>
+                    <label className="mb-1 block text-xs font-medium text-muted">
+                      Contact Name *
+                    </label>
+                    <input
+                      autoFocus
+                      required
+                      value={name}
+                      onChange={(e) => setName(e.target.value)}
+                      placeholder="e.g. Rohan Mehta"
+                      className="w-full rounded-xl border border-surface-border bg-background px-3 py-2 text-sm focus:border-brand-primary focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-xs font-medium text-muted">
+                      Job Title / Role
+                    </label>
+                    <input
+                      value={jobTitle}
+                      onChange={(e) => setJobTitle(e.target.value)}
+                      placeholder="e.g. Marketing Director"
+                      className="w-full rounded-xl border border-surface-border bg-background px-3 py-2 text-sm focus:border-brand-primary focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-xs font-medium text-muted">
+                      Company Name *
+                    </label>
+                    <input
+                      required
+                      value={company}
+                      onChange={(e) => setCompany(e.target.value)}
+                      placeholder="e.g. Apex Infra Pvt Ltd"
+                      className="w-full rounded-xl border border-surface-border bg-background px-3 py-2 text-sm focus:border-brand-primary focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-xs font-medium text-muted">
+                      Website URL
+                    </label>
+                    <input
+                      value={website}
+                      onChange={(e) => setWebsite(e.target.value)}
+                      placeholder="https://company.com"
+                      className="w-full rounded-xl border border-surface-border bg-background px-3 py-2 text-sm focus:border-brand-primary focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-xs font-medium text-muted">
+                      Work Email
+                    </label>
+                    <input
+                      type="email"
+                      value={email}
+                      onChange={(e) => setEmail(e.target.value)}
+                      placeholder="rohan@apexinfra.in"
+                      className="w-full rounded-xl border border-surface-border bg-background px-3 py-2 text-sm focus:border-brand-primary focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-xs font-medium text-muted">
+                      Phone / WhatsApp
+                    </label>
+                    <input
+                      value={phone}
+                      onChange={(e) => setPhone(e.target.value)}
+                      placeholder="+91 98100 11223"
+                      className="w-full rounded-xl border border-surface-border bg-background px-3 py-2 text-sm focus:border-brand-primary focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <div className="mb-1 flex items-center justify-between">
+                      <label className="text-xs font-medium text-muted">
+                        Country / Tax Region
+                      </label>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setAddingField(addingField === "country" ? null : "country");
+                          setCustomOptionVal("");
+                        }}
+                        className="text-[10px] font-semibold text-brand-primary hover:underline"
+                      >
+                        {addingField === "country" ? "Cancel" : "+ Add"}
+                      </button>
+                    </div>
+                    {addingField === "country" ? (
+                      <div className="flex gap-1.5">
+                        <input
+                          autoFocus
+                          value={customOptionVal}
+                          onChange={(e) => setCustomOptionVal(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter") {
+                              e.preventDefault();
+                              addCustomOption("country");
+                            }
+                          }}
+                          placeholder="e.g. Singapore (Export)"
+                          className="min-w-0 flex-1 rounded-xl border border-brand-primary bg-background px-2.5 py-1.5 text-xs focus:outline-none"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => addCustomOption("country")}
+                          className="nova-gradient rounded-xl px-2.5 py-1.5 text-[11px] font-semibold text-white"
+                        >
+                          Add
+                        </button>
+                      </div>
+                    ) : (
+                      <select
+                        value={country}
+                        onChange={(e) => setCountry(e.target.value)}
+                        className="w-full rounded-xl border border-surface-border bg-background px-3 py-2 text-xs focus:border-brand-primary focus:outline-none"
+                      >
+                        {countryOptions.map((c) => (
+                          <option key={c}>{c}</option>
+                        ))}
+                      </select>
+                    )}
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-xs font-medium text-muted">
+                      City (Local SEO Target)
+                    </label>
+                    <input
+                      value={city}
+                      onChange={(e) => setCity(e.target.value)}
+                      placeholder="e.g. Mumbai / Delhi / Dubai"
+                      className="w-full rounded-xl border border-surface-border bg-background px-3 py-2 text-sm focus:border-brand-primary focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <div className="mb-1 flex items-center justify-between">
+                      <label className="text-xs font-medium text-muted">
+                        Industry Vertical
+                      </label>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setAddingField(addingField === "industry" ? null : "industry");
+                          setCustomOptionVal("");
+                        }}
+                        className="text-[10px] font-semibold text-brand-primary hover:underline"
+                      >
+                        {addingField === "industry" ? "Cancel" : "+ Add"}
+                      </button>
+                    </div>
+                    {addingField === "industry" ? (
+                      <div className="flex gap-1.5">
+                        <input
+                          autoFocus
+                          value={customOptionVal}
+                          onChange={(e) => setCustomOptionVal(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter") {
+                              e.preventDefault();
+                              addCustomOption("industry");
+                            }
+                          }}
+                          placeholder="e.g. EdTech / Hospitality"
+                          className="min-w-0 flex-1 rounded-xl border border-brand-primary bg-background px-2.5 py-1.5 text-xs focus:outline-none"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => addCustomOption("industry")}
+                          className="nova-gradient rounded-xl px-2.5 py-1.5 text-[11px] font-semibold text-white"
+                        >
+                          Add
+                        </button>
+                      </div>
+                    ) : (
+                      <select
+                        value={industry}
+                        onChange={(e) => setIndustry(e.target.value)}
+                        className="w-full rounded-xl border border-surface-border bg-background px-3 py-2 text-xs focus:border-brand-primary focus:outline-none"
+                      >
+                        {industryOptions.map((ind) => (
+                          <option key={ind}>{ind}</option>
+                        ))}
+                      </select>
+                    )}
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-xs font-medium text-muted">
+                      Company Size
+                    </label>
+                    <select
+                      value={companySize}
+                      onChange={(e) => setCompanySize(e.target.value)}
+                      className="w-full rounded-xl border border-surface-border bg-background px-3 py-2 text-xs focus:border-brand-primary focus:outline-none"
+                    >
+                      <option>1–10 Employees</option>
+                      <option>11–50</option>
+                      <option>51–200</option>
+                      <option>200+ Enterprise</option>
+                    </select>
+                  </div>
+                </div>
+              </div>
+
+              {/* Section 2: Deal & Qualification */}
+              <div className="space-y-3 border-t border-surface-border pt-4">
+                <p className="text-[11px] font-bold tracking-wider text-muted uppercase">
+                  2. Multi-Service Scope, Billing &amp; Attribution
+                </p>
+
+                <div>
+                  <div className="mb-1.5 flex items-center justify-between">
+                    <label className="text-xs font-medium text-muted">
+                      Services Interested (Multi-Select)
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAddingField(addingField === "service" ? null : "service");
+                        setCustomOptionVal("");
+                      }}
+                      className="text-[10px] font-semibold text-brand-primary hover:underline"
+                    >
+                      {addingField === "service" ? "Cancel" : "+ Add Service"}
+                    </button>
+                  </div>
+                  {addingField === "service" && (
+                    <div className="mb-2 flex gap-1.5">
+                      <input
+                        autoFocus
+                        value={customOptionVal}
+                        onChange={(e) => setCustomOptionVal(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter") {
+                            e.preventDefault();
+                            addCustomOption("service");
+                          }
+                        }}
+                        placeholder="e.g. Mobile App Dev / AI Chatbot"
+                        className="min-w-0 flex-1 rounded-xl border border-brand-primary bg-background px-3 py-1.5 text-xs focus:outline-none"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => addCustomOption("service")}
+                        className="nova-gradient rounded-xl px-3 py-1.5 text-xs font-semibold text-white"
+                      >
+                        Add
+                      </button>
+                    </div>
+                  )}
+                  <div className="flex flex-wrap gap-1.5">
+                    {serviceOptions.map((srv) => (
+                      <button
+                        key={srv}
+                        type="button"
+                        onClick={() => toggleServiceChip(srv)}
+                        className={`rounded-lg px-2.5 py-1 text-[11px] font-medium transition-colors ${
+                          servicesMulti.includes(srv)
+                            ? "bg-brand-green/15 text-brand-teal ring-1 ring-brand-green/40 dark:text-brand-green"
+                            : "border border-surface-border bg-background text-muted hover:text-foreground"
+                        }`}
+                      >
+                        {srv}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <div>
+                    <div className="mb-1 flex items-center justify-between">
+                      <label className="text-xs font-medium text-muted">
+                        Billing Model
+                      </label>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setAddingField(addingField === "billing" ? null : "billing");
+                          setCustomOptionVal("");
+                        }}
+                        className="text-[10px] font-semibold text-brand-primary hover:underline"
+                      >
+                        {addingField === "billing" ? "Cancel" : "+ Add"}
+                      </button>
+                    </div>
+                    {addingField === "billing" ? (
+                      <div className="flex gap-1.5">
+                        <input
+                          autoFocus
+                          value={customOptionVal}
+                          onChange={(e) => setCustomOptionVal(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter") {
+                              e.preventDefault();
+                              addCustomOption("billing");
+                            }
+                          }}
+                          placeholder="e.g. Quarterly Milestone"
+                          className="min-w-0 flex-1 rounded-xl border border-brand-primary bg-background px-2.5 py-1.5 text-xs focus:outline-none"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => addCustomOption("billing")}
+                          className="nova-gradient rounded-xl px-2.5 py-1.5 text-[11px] font-semibold text-white"
+                        >
+                          Add
+                        </button>
+                      </div>
+                    ) : (
+                      <select
+                        value={billingModel}
+                        onChange={(e) => setBillingModel(e.target.value)}
+                        className="w-full rounded-xl border border-surface-border bg-background px-3 py-2 text-xs focus:border-brand-primary focus:outline-none"
+                      >
+                        {billingOptions.map((b) => (
+                          <option key={b}>{b}</option>
+                        ))}
+                      </select>
+                    )}
+                  </div>
+                  <div>
+                    <div className="mb-1 flex items-center justify-between">
+                      <label className="text-xs font-medium text-muted">
+                        Currency
+                      </label>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setAddingField(addingField === "currency" ? null : "currency");
+                          setCustomOptionVal("");
+                        }}
+                        className="text-[10px] font-semibold text-brand-primary hover:underline"
+                      >
+                        {addingField === "currency" ? "Cancel" : "+ Add"}
+                      </button>
+                    </div>
+                    {addingField === "currency" ? (
+                      <div className="flex gap-1.5">
+                        <input
+                          autoFocus
+                          value={customOptionVal}
+                          onChange={(e) => setCustomOptionVal(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter") {
+                              e.preventDefault();
+                              addCustomOption("currency");
+                            }
+                          }}
+                          placeholder="e.g. SGD / CAD"
+                          className="min-w-0 flex-1 rounded-xl border border-brand-primary bg-background px-2.5 py-1.5 text-xs focus:outline-none"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => addCustomOption("currency")}
+                          className="nova-gradient rounded-xl px-2.5 py-1.5 text-[11px] font-semibold text-white"
+                        >
+                          Add
+                        </button>
+                      </div>
+                    ) : (
+                      <select
+                        value={currency}
+                        onChange={(e) => setCurrency(e.target.value)}
+                        className="w-full rounded-xl border border-surface-border bg-background px-3 py-2 text-xs focus:border-brand-primary focus:outline-none"
+                      >
+                        {currencyOptions.map((c) => (
+                          <option key={c} value={c}>
+                            {c}
+                          </option>
+                        ))}
+                      </select>
+                    )}
+                  </div>
+                </div>
+
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <div>
+                    <div className="mb-1 flex items-center justify-between">
+                      <label className="text-xs font-medium text-muted">
+                        Lead Source
+                      </label>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setAddingField(addingField === "source" ? null : "source");
+                          setCustomOptionVal("");
+                        }}
+                        className="text-[10px] font-semibold text-brand-primary hover:underline"
+                      >
+                        {addingField === "source" ? "Cancel" : "+ Add"}
+                      </button>
+                    </div>
+                    {addingField === "source" ? (
+                      <div className="flex gap-1.5">
+                        <input
+                          autoFocus
+                          value={customOptionVal}
+                          onChange={(e) => setCustomOptionVal(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter") {
+                              e.preventDefault();
+                              addCustomOption("source");
+                            }
+                          }}
+                          placeholder="e.g. Partner Channel"
+                          className="min-w-0 flex-1 rounded-xl border border-brand-primary bg-background px-2.5 py-1.5 text-xs focus:outline-none"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => addCustomOption("source")}
+                          className="nova-gradient rounded-xl px-2.5 py-1.5 text-[11px] font-semibold text-white"
+                        >
+                          Add
+                        </button>
+                      </div>
+                    ) : (
+                      <select
+                        value={source}
+                        onChange={(e) => setSource(e.target.value)}
+                        className="w-full rounded-xl border border-surface-border bg-background px-3 py-2 text-xs focus:border-brand-primary focus:outline-none"
+                      >
+                        {sourceOptions.map((s) => (
+                          <option key={s}>{s}</option>
+                        ))}
+                      </select>
+                    )}
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-xs font-medium text-muted">
+                      UTM / Campaign Tag
+                    </label>
+                    <input
+                      value={utmCampaign}
+                      onChange={(e) => setUtmCampaign(e.target.value)}
+                      placeholder="e.g. Q4-SEO-Search-01"
+                      className="w-full rounded-xl border border-surface-border bg-background px-3 py-2 text-xs focus:border-brand-primary focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <div className="mb-1 flex items-center justify-between">
+                      <label className="text-xs font-medium text-muted">
+                        Pipeline Stage
+                      </label>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setAddingField(addingField === "stage" ? null : "stage");
+                          setCustomOptionVal("");
+                        }}
+                        className="text-[10px] font-semibold text-brand-primary hover:underline"
+                      >
+                        {addingField === "stage" ? "Cancel" : "+ Add"}
+                      </button>
+                    </div>
+                    {addingField === "stage" ? (
+                      <div className="flex gap-1.5">
+                        <input
+                          autoFocus
+                          value={customOptionVal}
+                          onChange={(e) => setCustomOptionVal(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter") {
+                              e.preventDefault();
+                              addCustomOption("stage");
+                            }
+                          }}
+                          placeholder="e.g. Demo Scheduled"
+                          className="min-w-0 flex-1 rounded-xl border border-brand-primary bg-background px-2.5 py-1.5 text-xs focus:outline-none"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => addCustomOption("stage")}
+                          className="nova-gradient rounded-xl px-2.5 py-1.5 text-[11px] font-semibold text-white"
+                        >
+                          Add
+                        </button>
+                      </div>
+                    ) : (
+                      <select
+                        value={stage}
+                        onChange={(e) => setStage(e.target.value)}
+                        className="w-full rounded-xl border border-surface-border bg-background px-3 py-2 text-xs focus:border-brand-primary focus:outline-none"
+                      >
+                        {stageOptions.map((s) => (
+                          <option key={s}>{s}</option>
+                        ))}
+                      </select>
+                    )}
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-xs font-medium text-muted">
+                      {billingModel === "Monthly Retainer"
+                        ? "Monthly Retainer (MRR)"
+                        : "Estimated Deal Value"}
+                    </label>
+                    <div className="relative">
+                      <span className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-xs text-muted">
+                        {currency === "INR" ? "₹" : currency === "USD" ? "$" : currency === "GBP" ? "£" : "AED "}
+                      </span>
+                      <input
+                        value={billingModel === "Monthly Retainer" ? mrrValue : value}
+                        onChange={(e) =>
+                          billingModel === "Monthly Retainer"
+                            ? setMrrValue(e.target.value)
+                            : setValue(e.target.value)
+                        }
+                        placeholder="1.50"
+                        className="w-full rounded-xl border border-surface-border bg-background py-2 pr-7 pl-9 text-sm focus:border-brand-primary focus:outline-none"
+                      />
+                      <span className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-xs text-muted">
+                        {currency === "INR" ? "L" : "K"}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+
+                {stage === "Lost" && (
+                  <div className="rounded-xl border border-rose-500/30 bg-rose-500/10 p-3">
+                    <label className="mb-1 block text-xs font-semibold text-rose-500">
+                      Lost Lead Reason (Required for Lost Analysis)
+                    </label>
+                    <select
+                      value={lostReason}
+                      onChange={(e) => setLostReason(e.target.value)}
+                      className="w-full rounded-xl border border-rose-500/30 bg-background px-3 py-2 text-xs focus:outline-none"
+                    >
+                      <option>Price / Budget Mismatch</option>
+                      <option>Chose Competitor</option>
+                      <option>Project Delayed / On Hold</option>
+                      <option>No Response after Follow-ups</option>
+                      <option>Out of Scope</option>
+                    </select>
+                  </div>
+                )}
+
+                <div>
+                  <div className="mb-1.5 flex items-center justify-between">
+                    <label className="text-xs font-medium text-muted">
+                      BANT Qualification &amp; Timeline
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAddingField(addingField === "timeline" ? null : "timeline");
+                        setCustomOptionVal("");
+                      }}
+                      className="text-[10px] font-semibold text-brand-primary hover:underline"
+                    >
+                      {addingField === "timeline" ? "Cancel" : "+ Add Timeline"}
+                    </button>
+                  </div>
+                  <div className="grid gap-2 sm:grid-cols-3">
+                    <button
+                      type="button"
+                      onClick={() => setBudgetConfirmed((v) => !v)}
+                      className={`rounded-xl border px-3 py-2 text-xs font-medium ${
+                        budgetConfirmed
+                          ? "border-brand-green/40 bg-brand-green/10 text-brand-teal dark:text-brand-green"
+                          : "border-surface-border bg-background text-muted"
+                      }`}
+                    >
+                      Budget: {budgetConfirmed ? "Confirmed" : "Exploring"}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setDecisionMaker((v) => !v)}
+                      className={`rounded-xl border px-3 py-2 text-xs font-medium ${
+                        decisionMaker
+                          ? "border-brand-green/40 bg-brand-green/10 text-brand-teal dark:text-brand-green"
+                          : "border-surface-border bg-background text-muted"
+                      }`}
+                    >
+                      {decisionMaker ? "Decision Maker" : "Influencer"}
+                    </button>
+                    {addingField === "timeline" ? (
+                      <div className="flex gap-1">
+                        <input
+                          autoFocus
+                          value={customOptionVal}
+                          onChange={(e) => setCustomOptionVal(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter") {
+                              e.preventDefault();
+                              addCustomOption("timeline");
+                            }
+                          }}
+                          placeholder="e.g. Q2 2027"
+                          className="min-w-0 flex-1 rounded-xl border border-brand-primary bg-background px-2 py-1.5 text-xs focus:outline-none"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => addCustomOption("timeline")}
+                          className="nova-gradient rounded-xl px-2.5 py-1.5 text-[11px] font-semibold text-white"
+                        >
+                          Add
+                        </button>
+                      </div>
+                    ) : (
+                      <select
+                        value={timeline}
+                        onChange={(e) => setTimeline(e.target.value)}
+                        className="rounded-xl border border-surface-border bg-background px-2.5 py-2 text-xs focus:border-brand-primary focus:outline-none"
+                      >
+                        {timelineOptions.map((t) => (
+                          <option key={t}>{t}</option>
+                        ))}
+                      </select>
+                    )}
+                  </div>
+                </div>
+
+                <div>
+                  <div className="mb-1.5 flex items-center justify-between">
+                    <label className="text-xs font-medium text-muted">
+                      Lead Temperature / Priority
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAddingField(addingField === "priority" ? null : "priority");
+                        setCustomOptionVal("");
+                      }}
+                      className="text-[10px] font-semibold text-brand-primary hover:underline"
+                    >
+                      {addingField === "priority" ? "Cancel" : "+ Add Priority"}
+                    </button>
+                  </div>
+                  {addingField === "priority" && (
+                    <div className="mb-2 flex gap-1.5">
+                      <input
+                        autoFocus
+                        value={customOptionVal}
+                        onChange={(e) => setCustomOptionVal(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter") {
+                            e.preventDefault();
+                            addCustomOption("priority");
+                          }
+                        }}
+                        placeholder="e.g. Super Hot / VIP"
+                        className="min-w-0 flex-1 rounded-xl border border-brand-primary bg-background px-3 py-1.5 text-xs focus:outline-none"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => addCustomOption("priority")}
+                        className="nova-gradient rounded-xl px-3 py-1.5 text-xs font-semibold text-white"
+                      >
+                        Add
+                      </button>
+                    </div>
+                  )}
+                  <div className="grid grid-cols-3 gap-2">
+                    {priorityOptions.map((p) => {
+                      const PIcon = PRIORITY_ICON[p] ?? Flame;
+                      const active = priority === p;
+                      const tone = priorityTone[p] ?? "bg-brand-primary/10 text-brand-primary";
+                      return (
+                        <button
+                          key={p}
+                          type="button"
+                          onClick={() => setPriority(p)}
+                          className={`flex items-center justify-center gap-1.5 rounded-xl border py-2 text-xs font-semibold transition-colors ${
+                            active
+                              ? `${tone} border-current`
+                              : "border-surface-border bg-background text-muted hover:text-foreground"
+                          }`}
+                        >
+                          <PIcon className="h-3.5 w-3.5" />
+                          {p}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+
+              {/* Section 3: Assignment, Follow-up & Notes */}
+              <div className="space-y-3 border-t border-surface-border pt-4">
+                <p className="text-[11px] font-bold tracking-wider text-muted uppercase">
+                  3. Assignment, Follow-Up &amp; Notes
+                </p>
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <div>
+                    <label className="mb-1 block text-xs font-medium text-muted">
+                      Assign Sales Owner
+                    </label>
+                    <select
+                      value={owner}
+                      onChange={(e) => setOwner(e.target.value)}
+                      className="w-full rounded-xl border border-surface-border bg-background px-3 py-2 text-xs focus:border-brand-primary focus:outline-none"
+                    >
+                      <option>Auto-Assign (Round Robin)</option>
+                      <option>Aarav Sharma</option>
+                      <option>Neha Kapoor</option>
+                      <option>Vikram Patel</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-xs font-medium text-muted">
+                      Next Follow-Up Date
+                    </label>
+                    <input
+                      type="date"
+                      value={followUp}
+                      onChange={(e) => setFollowUp(e.target.value)}
+                      className="w-full rounded-xl border border-surface-border bg-background px-3 py-2 text-xs focus:border-brand-primary focus:outline-none"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <div className="mb-1.5 flex items-center justify-between">
+                    <label className="text-xs font-medium text-muted">Tags</label>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAddingField(addingField === "tag" ? null : "tag");
+                        setCustomOptionVal("");
+                      }}
+                      className="text-[10px] font-semibold text-brand-primary hover:underline"
+                    >
+                      {addingField === "tag" ? "Cancel" : "+ Add Tag"}
+                    </button>
+                  </div>
+                  {addingField === "tag" && (
+                    <div className="mb-2 flex gap-1.5">
+                      <input
+                        autoFocus
+                        value={customOptionVal}
+                        onChange={(e) => setCustomOptionVal(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter") {
+                            e.preventDefault();
+                            addCustomOption("tag");
+                          }
+                        }}
+                        placeholder="e.g. Referral VIP / Q1"
+                        className="min-w-0 flex-1 rounded-xl border border-brand-primary bg-background px-3 py-1.5 text-xs focus:outline-none"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => addCustomOption("tag")}
+                        className="nova-gradient rounded-xl px-3 py-1.5 text-xs font-semibold text-white"
+                      >
+                        Add
+                      </button>
+                    </div>
+                  )}
+                  <div className="flex flex-wrap gap-1.5">
+                    {tagOptions.map((t) => (
+                      <button
+                        key={t}
+                        type="button"
+                        onClick={() => toggleTag(t)}
+                        className={`rounded-full px-2.5 py-1 text-[11px] font-medium transition-colors ${
+                          tags.includes(t)
+                            ? "bg-brand-primary/15 text-brand-primary"
+                            : "border border-surface-border bg-background text-muted hover:text-foreground"
+                        }`}
+                      >
+                        {t}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div>
+                  <label className="mb-1.5 block text-xs font-medium text-muted">
+                    Preferred Channel &amp; Automation Rules
+                  </label>
+                  <div className="grid grid-cols-4 gap-1.5">
+                    {(["WhatsApp", "Phone", "Email", "Meet"] as const).map((ch) => (
+                      <button
+                        key={ch}
+                        type="button"
+                        onClick={() => setPreferredChannel(ch)}
+                        className={`rounded-lg border py-1.5 text-[11px] font-semibold ${
+                          preferredChannel === ch
+                            ? "border-brand-primary bg-brand-primary/12 text-brand-primary"
+                            : "border-surface-border bg-background text-muted"
+                        }`}
+                      >
+                        {ch}
+                      </button>
+                    ))}
+                  </div>
+                  <div className="mt-2.5 flex flex-wrap gap-3 text-xs">
+                    <label className="inline-flex cursor-pointer items-center gap-2 text-muted">
+                      <input
+                        type="checkbox"
+                        checked={autoWelcomeMsg}
+                        onChange={(e) => setAutoWelcomeMsg(e.target.checked)}
+                        className="accent-brand-green"
+                      />
+                      Send Welcome Email / WhatsApp
+                    </label>
+                    <label className="inline-flex cursor-pointer items-center gap-2 text-muted">
+                      <input
+                        type="checkbox"
+                        checked={autoFollowUp2d}
+                        onChange={(e) => setAutoFollowUp2d(e.target.checked)}
+                        className="accent-brand-green"
+                      />
+                      Auto 2-Day Follow-Up Task
+                    </label>
+                  </div>
+                </div>
+
+                <div>
+                  <label className="mb-1 block text-xs font-medium text-muted">
+                    Internal Notes / Requirement Summary
+                  </label>
+                  <textarea
+                    rows={3}
+                    value={notes}
+                    onChange={(e) => setNotes(e.target.value)}
+                    placeholder="Key pain points, budget expectations, competitors..."
+                    className="w-full rounded-xl border border-surface-border bg-background px-3 py-2 text-xs focus:border-brand-primary focus:outline-none"
+                  />
+                </div>
+
+                <div>
+                  <div className="mb-1.5 flex items-center justify-between">
+                    <label className="text-xs font-medium text-muted">
+                      Supporting Documents (Multiple Files Allowed)
+                    </label>
+                    {attachments.length > 0 && (
+                      <span className="rounded-full bg-brand-green/15 px-2 py-0.5 text-[10px] font-semibold text-brand-teal dark:text-brand-green">
+                        {attachments.length} {attachments.length === 1 ? "file" : "files"} attached
+                      </span>
+                    )}
+                  </div>
+                  <label
+                    onDragOver={(e) => e.preventDefault()}
+                    onDrop={(e) => {
+                      e.preventDefault();
+                      handleFileSelect(e.dataTransfer.files);
+                    }}
+                    className="flex cursor-pointer flex-col items-center justify-center gap-1.5 rounded-xl border border-dashed border-surface-border bg-background/60 px-4 py-4 text-center transition-colors hover:border-brand-primary"
+                  >
+                    <Upload className="h-5 w-5 text-brand-primary" />
+                    <span className="text-xs font-medium text-foreground">
+                      {attachments.length > 0
+                        ? "+ Add more documents (drag & drop or browse)"
+                        : "Click to upload multiple documents or drag & drop"}
+                    </span>
+                    <span className="text-[10px] text-muted">
+                      Select multiple PDF, DOCX, XLSX, PNG, JPG files at once or batch-by-batch
+                    </span>
+                    <input
+                      type="file"
+                      multiple
+                      accept=".pdf,.doc,.docx,.xls,.xlsx,.png,.jpg,.jpeg"
+                      onChange={(e) => {
+                        handleFileSelect(e.target.files);
+                        e.target.value = "";
+                      }}
+                      className="hidden"
+                    />
+                  </label>
+
+                  {attachments.length > 0 && (
+                    <div className="mt-2.5 space-y-2">
+                      {attachments.map((file, idx) => (
+                        <div
+                          key={`${file.name}-${idx}`}
+                          className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-surface-border bg-background px-3 py-2 text-xs"
+                        >
+                          <div className="min-w-0 flex-1">
+                            <p className="truncate font-medium text-foreground">
+                              {file.name}
+                            </p>
+                            <p className="text-[10px] text-muted">{file.size}</p>
+                          </div>
+                          <div className="flex items-center gap-1.5">
+                            <select
+                              value={file.category}
+                              onChange={(e) =>
+                                setAttachments((prev) =>
+                                  prev.map((item, i) =>
+                                    i === idx ? { ...item, category: e.target.value } : item
+                                  )
+                                )
+                              }
+                              className="rounded-lg border border-surface-border bg-surface px-2 py-1 text-[10px] font-medium text-muted focus:outline-none"
+                            >
+                              <option>RFP / Brief</option>
+                              <option>Company Profile</option>
+                              <option>Pricing / Scope</option>
+                              <option>Screenshot</option>
+                              <option>NDA / Contract</option>
+                              <option>Other</option>
+                            </select>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setAttachments((prev) => prev.filter((_, i) => i !== idx))
+                              }
+                              className="rounded p-1 text-muted hover:text-rose-500"
+                              title="Remove file"
+                            >
+                              <X className="h-3.5 w-3.5" />
+                            </button>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
                 </div>
               </div>
             </div>
-            <div className="flex justify-end gap-2">
-              <button type="button" onClick={() => setModalOpen(false)} className="rounded-xl border border-surface-border px-4 py-2 text-xs font-semibold text-muted">Cancel</button>
-              <button type="submit" className="nova-gradient rounded-xl px-4 py-2 text-xs font-semibold text-white">{editingId ? "Save Changes" : "Save Lead"}</button>
+
+            {/* Footer */}
+            <div className="flex flex-wrap items-center justify-end gap-2 border-t border-surface-border px-6 py-4">
+              <button
+                type="button"
+                onClick={() => setModalOpen(false)}
+                className="rounded-xl border border-surface-border px-4 py-2 text-xs font-semibold text-muted hover:text-foreground"
+              >
+                Cancel
+              </button>
+              {!editingId && (
+                <button
+                  type="button"
+                  onClick={() => saveLead(true)}
+                  className="rounded-xl border border-brand-primary/40 bg-brand-primary/10 px-4 py-2 text-xs font-semibold text-brand-primary hover:bg-brand-primary/15"
+                >
+                  Save &amp; Add Another
+                </button>
+              )}
+              <button
+                type="submit"
+                className="nova-gradient rounded-xl px-5 py-2 text-xs font-semibold text-white shadow-xs"
+              >
+                {editingId ? "Save Changes" : "Save Lead"}
+              </button>
             </div>
           </form>
         </div>
