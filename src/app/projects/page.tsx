@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowLeft,
   ArrowRight,
@@ -19,6 +19,7 @@ import {
   X,
 } from "lucide-react";
 import { MiniSparkline } from "@/components/charts/MiniCharts";
+import { usePermissions } from "@/lib/permissions";
 
 type Status = "Planning" | "In Progress" | "Under Review" | "Completed";
 type Task = { name: string; done: boolean };
@@ -70,8 +71,46 @@ const statusTone: Record<Status, string> = {
 const progressOf = (p: ProjectItem) => (p.tasks.length ? Math.round((p.tasks.filter((t) => t.done).length / p.tasks.length) * 100) : p.status === "Completed" ? 100 : 0);
 
 export default function ProjectsPage() {
-  const [projects, setProjects] = useState<ProjectItem[]>(INITIAL);
+  const { can } = usePermissions();
+  const perm = {
+    create: can("Projects & Tasks", "create"),
+    edit: can("Projects & Tasks", "edit"),
+    del: can("Projects & Tasks", "del"),
+  };
+  const [projects, setProjects] = useState<ProjectItem[]>([]);
+  const [scopedClientName, setScopedClientName] = useState<string | null>(null);
   const [view, setView] = useState<"board" | "list">("board");
+
+  useEffect(() => {
+    Promise.all([
+      fetch("/api/projects", { cache: "no-store" }).then((r) => r.json()).catch(() => ({})),
+      fetch("/api/auth/me", { cache: "no-store" }).then((r) => r.json()).catch(() => ({})),
+      fetch("/api/clients", { cache: "no-store" }).then((r) => r.json()).catch(() => ({})),
+    ]).then(([projRes, meRes, clRes]) => {
+      let clientFilterName: string | null = null;
+      const u = meRes?.user;
+      if (u && (u.role === "Client Portal" || u.role === "Client") && Array.isArray(clRes?.clients)) {
+        const match = clRes.clients.find(
+          (c: { email?: string; contactName?: string; name?: string }) =>
+            (u.email && c.email?.toLowerCase() === u.email.toLowerCase()) ||
+            (u.name && c.contactName?.toLowerCase() === u.name.toLowerCase())
+        );
+        if (match?.name) {
+          clientFilterName = match.name;
+          setScopedClientName(match.name);
+        }
+      }
+      if (Array.isArray(projRes?.projects)) {
+        setProjects(
+          clientFilterName
+            ? projRes.projects.filter(
+                (p: ProjectItem) => p.client.toLowerCase() === clientFilterName!.toLowerCase()
+              )
+            : projRes.projects
+        );
+      }
+    });
+  }, []);
   const [search, setSearch] = useState("");
   const [toast, setToast] = useState<string | null>(null);
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -143,33 +182,55 @@ export default function ProjectsPage() {
   }
 
   function save() {
+    const maxNum = projects.reduce((mx, p) => {
+      const m = /^PRJ-(\d+)$/.exec(p.id);
+      return m ? Math.max(mx, parseInt(m[1], 10)) : mx;
+    }, 200);
     const base: ProjectItem = {
-      id: editingId ?? `PRJ-${26 + projects.length}`,
+      id: editingId ?? `PRJ-${maxNum + 1}`,
       title: title.trim() || `${category} Project`,
       client: client.trim() || "Unnamed Client",
       due, status, priority, budget: parseFloat(budget) || 2, team: team.length ? team : ["AS"], category, tasks, startDate,
     };
     if (editingId) {
       setProjects((prev) => prev.map((p) => (p.id === editingId ? base : p)));
-      notify(`Project ${editingId} updated.`);
+      fetch(`/api/projects/${encodeURIComponent(editingId)}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(base),
+      }).catch(() => {});
+      notify(`Project ${editingId} updated & saved.`);
     } else {
       setProjects((prev) => [base, ...prev]);
-      notify(`Project created · ${tasks.length} tasks auto-generated from ${category} template.`);
+      fetch("/api/projects", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(base),
+      }).catch(() => {});
+      notify(`Project created & saved · ${tasks.length} tasks auto-generated from ${category} template.`);
     }
     setWizardOpen(false);
   }
 
   function deleteProject(id: string) {
     setProjects((prev) => prev.filter((p) => p.id !== id));
+    fetch(`/api/projects/${encodeURIComponent(id)}`, { method: "DELETE" }).catch(() => {});
     notify(`Project ${id} deleted.`);
   }
   function advanceStage(id: string) {
-    setProjects((prev) => prev.map((p) => {
-      if (p.id !== id) return p;
-      const idx = STATUSES.indexOf(p.status);
-      const next = STATUSES[Math.min(idx + 1, STATUSES.length - 1)];
-      return { ...p, status: next, tasks: next === "Completed" ? p.tasks.map((t) => ({ ...t, done: true })) : p.tasks };
-    }));
+    const current = projects.find((p) => p.id === id);
+    if (!current) return;
+    const idx = STATUSES.indexOf(current.status);
+    const next = STATUSES[Math.min(idx + 1, STATUSES.length - 1)];
+    const nextTasks = next === "Completed" ? current.tasks.map((t) => ({ ...t, done: true })) : current.tasks;
+    setProjects((prev) =>
+      prev.map((p) => (p.id === id ? { ...p, status: next, tasks: nextTasks } : p))
+    );
+    fetch(`/api/projects/${encodeURIComponent(id)}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ status: next, tasks: nextTasks }),
+    }).catch(() => {});
   }
 
   const STEPS = ["Basics", "Team & Tasks", "Budget", "Review"];
@@ -191,9 +252,11 @@ export default function ProjectsPage() {
           <h1 className="mt-1 text-2xl font-bold">Projects Workspace</h1>
           <p className="text-sm text-muted">Auto-generated tasks, milestones, time tracking &amp; profitability across every client.</p>
         </div>
+        {!scopedClientName && perm.create && (
         <button type="button" onClick={openCreate} className="nova-gradient inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-xs font-semibold text-white shadow-xs transition-opacity hover:opacity-95">
           <Plus className="h-4 w-4" /> New Project
         </button>
+        )}
       </div>
 
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
@@ -251,8 +314,8 @@ export default function ProjectsPage() {
                         <div className="mt-2 flex items-center justify-between">
                           <span className="inline-flex items-center gap-1 text-[10px] text-muted"><Calendar className="h-3 w-3" /> Due {task.due}</span>
                           <span className="flex items-center gap-1">
-                            <button type="button" onClick={() => openEdit(task)} title="Edit" className="rounded p-1 text-muted hover:text-brand-primary"><Pencil className="h-3 w-3" /></button>
-                            <button type="button" onClick={() => deleteProject(task.id)} title="Delete" className="rounded p-1 text-muted hover:text-rose-500"><Trash2 className="h-3 w-3" /></button>
+                            {perm.edit && <button type="button" onClick={() => openEdit(task)} title="Edit" className="rounded p-1 text-muted hover:text-brand-primary"><Pencil className="h-3 w-3" /></button>}
+                            {perm.del && <button type="button" onClick={() => deleteProject(task.id)} title="Delete" className="rounded p-1 text-muted hover:text-rose-500"><Trash2 className="h-3 w-3" /></button>}
                           </span>
                         </div>
                       </div>
@@ -292,7 +355,7 @@ export default function ProjectsPage() {
                       <td className="px-4 py-3.5"><div className="flex items-center gap-2"><div className="h-1.5 w-24 overflow-hidden rounded-full bg-background"><div className="nova-gradient h-full rounded-full" style={{ width: `${prog}%` }} /></div><span className="text-xs tabular-nums text-muted">{prog}%</span></div></td>
                       <td className="px-4 py-3.5 text-xs text-muted">{p.due}</td>
                       <td className="px-4 py-3.5"><button type="button" onClick={() => advanceStage(p.id)} className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold transition-transform hover:scale-105 ${statusTone[p.status]}`}>{p.status}</button></td>
-                      <td className="px-5 py-3.5 text-right"><div className="inline-flex items-center gap-1.5"><button type="button" onClick={() => openEdit(p)} title="Edit" className="rounded-lg border border-surface-border p-1.5 text-muted hover:text-brand-primary"><Pencil className="h-3.5 w-3.5" /></button><button type="button" onClick={() => deleteProject(p.id)} title="Delete" className="rounded-lg border border-surface-border p-1.5 text-muted hover:text-rose-500"><Trash2 className="h-3.5 w-3.5" /></button></div></td>
+                      <td className="px-5 py-3.5 text-right"><div className="inline-flex items-center gap-1.5">{perm.edit && <button type="button" onClick={() => openEdit(p)} title="Edit" className="rounded-lg border border-surface-border p-1.5 text-muted hover:text-brand-primary"><Pencil className="h-3.5 w-3.5" /></button>}{perm.del && <button type="button" onClick={() => deleteProject(p.id)} title="Delete" className="rounded-lg border border-surface-border p-1.5 text-muted hover:text-rose-500"><Trash2 className="h-3.5 w-3.5" /></button>}{!perm.edit && !perm.del && <span className="text-[11px] text-muted/50">—</span>}</div></td>
                     </tr>
                   );
                 })}

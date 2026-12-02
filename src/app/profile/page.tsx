@@ -1,16 +1,38 @@
 "use client";
 
-import { useState } from "react";
-import { Bell, CheckCircle2, KeyRound, Laptop, Lock, Save, ShieldCheck, User } from "lucide-react";
+import { useEffect, useState } from "react";
+import {
+  Bell,
+  CheckCircle2,
+  Eye,
+  EyeOff,
+  KeyRound,
+  Laptop,
+  Lock,
+  Save,
+  ShieldCheck,
+  User,
+} from "lucide-react";
+import type { PermRow } from "@/lib/rbac";
 
 export default function ProfilePage() {
-  const [name, setName] = useState("Aarav Sharma");
-  const [email, setEmail] = useState("aarav@novatech.in");
-  const [phone, setPhone] = useState("+91 98765 43210");
-  const [designation, setDesignation] = useState("Super Admin & Managing Director");
+  const [userId, setUserId] = useState("");
+  const [name, setName] = useState("");
+  const [email, setEmail] = useState("");
+  const [phone, setPhone] = useState("");
+  const [role, setRole] = useState("");
+  const [department, setDepartment] = useState("");
+  const [manager, setManager] = useState("");
+  const [accessScope, setAccessScope] = useState("");
+  const [emergencyName, setEmergencyName] = useState("");
+  const [emergencyPhone, setEmergencyPhone] = useState("");
   const [timezone, setTimezone] = useState("Asia/Kolkata (IST +05:30)");
   const [currency, setCurrency] = useState("INR (₹)");
   const [mfaEnabled, setMfaEnabled] = useState(true);
+  const [permissions, setPermissions] = useState<PermRow[]>([]);
+  const [newPassword, setNewPassword] = useState("");
+  const [showPass, setShowPass] = useState(false);
+  const [saving, setSaving] = useState(false);
   const [savedMsg, setSavedMsg] = useState<string | null>(null);
 
   const [notifs, setNotifs] = useState({
@@ -21,14 +43,92 @@ export default function ProfilePage() {
   });
 
   const [sessions, setSessions] = useState([
-    { id: "SES-1", device: "Chrome on Windows 11 · Current", ip: "103.42.18.92", lastActive: "Active now" },
-    { id: "SES-2", device: "Safari on iPhone 16 Pro", ip: "103.42.18.95", lastActive: "2 hours ago" },
+    { id: "SES-1", device: "Current Browser Session", ip: "Active Tenant", lastActive: "Active now" },
   ]);
 
   function notify(msg: string) {
     setSavedMsg(msg);
-    setTimeout(() => setSavedMsg(null), 2400);
+    setTimeout(() => setSavedMsg(null), 2600);
   }
+
+  useEffect(() => {
+    fetch("/api/auth/me", { cache: "no-store" })
+      .then((r) => r.json())
+      .then((d) => {
+        if (d?.authenticated && d?.user) {
+          const u = d.user;
+          setUserId(u.id ?? "");
+          setName(u.name ?? "");
+          setEmail(u.email ?? "");
+          setPhone(u.phone ?? "");
+          setRole(u.role ?? "");
+          setDepartment(u.department ?? "");
+          setManager(u.manager ?? "None");
+          setAccessScope(u.accessScope ?? "Assigned Clients Only");
+          setEmergencyName(u.emergencyContactName ?? "");
+          setEmergencyPhone(u.emergencyContactNumber ?? "");
+          setMfaEnabled(Boolean(u.mfa));
+        }
+        if (Array.isArray(d?.permissions)) {
+          setPermissions(d.permissions);
+        }
+      })
+      .catch(() => {});
+  }, []);
+
+  async function handleSaveProfile(e: React.FormEvent) {
+    e.preventDefault();
+    if (!userId) return;
+    setSaving(true);
+    try {
+      const res = await fetch(`/api/admin/users/${encodeURIComponent(userId)}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: name.trim(),
+          phone: phone.trim(),
+          emergencyContactName: emergencyName.trim(),
+          emergencyContactNumber: emergencyPhone.trim(),
+          mfa: mfaEnabled,
+        }),
+      });
+      if (res.ok) {
+        notify("Profile updated & saved to database.");
+      } else {
+        const err = await res.json().catch(() => ({}));
+        notify(err.error ?? "Failed to update profile.");
+      }
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function handleUpdatePassword() {
+    if (!userId || !newPassword.trim()) {
+      notify("Enter a new password first.");
+      return;
+    }
+    const res = await fetch(`/api/admin/users/${encodeURIComponent(userId)}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ password: newPassword.trim() }),
+    });
+    if (res.ok) {
+      setNewPassword("");
+      setShowPass(false);
+      notify("Your password has been updated in database.");
+    } else {
+      const err = await res.json().catch(() => ({}));
+      notify(err.error ?? "Password update failed.");
+    }
+  }
+
+  const initials = (name || "U")
+    .split(" ")
+    .map((n) => n[0])
+    .join("")
+    .slice(0, 2)
+    .toUpperCase();
 
   return (
     <div className="mx-auto max-w-6xl space-y-6">
@@ -45,29 +145,26 @@ export default function ProfilePage() {
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-center gap-4">
             <div className="nova-gradient flex h-16 w-16 items-center justify-center rounded-2xl text-xl font-bold text-white shadow-sm">
-              {name
-                .split(" ")
-                .map((n) => n[0])
-                .join("")
-                .slice(0, 2)
-                .toUpperCase()}
+              {initials}
             </div>
             <div>
               <div className="flex flex-wrap items-center gap-2">
-                <h1 className="text-xl font-bold">{name}</h1>
-                <span className="rounded-full bg-brand-green/15 px-2.5 py-0.5 text-[11px] font-semibold text-brand-teal dark:text-brand-green">
-                  Super Admin
-                </span>
+                <h1 className="text-xl font-bold">{name || "Loading..."}</h1>
+                {role && (
+                  <span className="rounded-full bg-brand-green/15 px-2.5 py-0.5 text-[11px] font-semibold text-brand-teal dark:text-brand-green">
+                    {role}
+                  </span>
+                )}
               </div>
               <p className="text-xs text-muted">
-                {designation} · Employee ID: NT-EMP-001
+                {department || "Workspace Member"} · ID: {userId || "—"} · Scope: {accessScope || "—"}
               </p>
             </div>
           </div>
 
           <span className="inline-flex items-center gap-1.5 rounded-xl border border-brand-green/30 bg-brand-green/10 px-3 py-1.5 text-xs font-semibold text-brand-teal dark:text-brand-green">
             <ShieldCheck className="h-4 w-4" />
-            MFA Protected
+            {mfaEnabled ? "MFA Protected" : "Standard Auth"}
           </span>
         </div>
       </div>
@@ -75,10 +172,7 @@ export default function ProfilePage() {
       <div className="grid gap-6 lg:grid-cols-12">
         {/* Personal & Work Details */}
         <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            notify("Profile details saved successfully.");
-          }}
+          onSubmit={handleSaveProfile}
           className="space-y-4 rounded-2xl border border-surface-border bg-surface p-6 lg:col-span-7"
         >
           <div className="flex items-center gap-2 text-sm font-semibold">
@@ -100,8 +194,8 @@ export default function ProfilePage() {
               <input
                 type="email"
                 value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                className="w-full rounded-xl border border-surface-border bg-background px-3 py-2 text-sm focus:border-brand-primary focus:outline-none"
+                disabled
+                className="w-full cursor-not-allowed rounded-xl border border-surface-border bg-background/60 px-3 py-2 text-sm text-muted"
               />
             </div>
             <div>
@@ -113,11 +207,37 @@ export default function ProfilePage() {
               />
             </div>
             <div>
-              <label className="mb-1 block text-xs font-medium text-muted">Designation</label>
+              <label className="mb-1 block text-xs font-medium text-muted">Role &amp; Department</label>
               <input
-                value={designation}
-                onChange={(e) => setDesignation(e.target.value)}
+                value={`${role}${department ? ` · ${department}` : ""}`}
+                disabled
+                className="w-full cursor-not-allowed rounded-xl border border-surface-border bg-background/60 px-3 py-2 text-sm text-muted"
+              />
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-medium text-muted">Emergency Contact Name</label>
+              <input
+                value={emergencyName}
+                onChange={(e) => setEmergencyName(e.target.value)}
+                placeholder="e.g. Family / Backup Contact"
                 className="w-full rounded-xl border border-surface-border bg-background px-3 py-2 text-sm focus:border-brand-primary focus:outline-none"
+              />
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-medium text-muted">Emergency Contact Number</label>
+              <input
+                value={emergencyPhone}
+                onChange={(e) => setEmergencyPhone(e.target.value)}
+                placeholder="+91 98000 00000"
+                className="w-full rounded-xl border border-surface-border bg-background px-3 py-2 text-sm focus:border-brand-primary focus:outline-none"
+              />
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-medium text-muted">Reporting Manager</label>
+              <input
+                value={manager || "None"}
+                disabled
+                className="w-full cursor-not-allowed rounded-xl border border-surface-border bg-background/60 px-3 py-2 text-sm text-muted"
               />
             </div>
             <div>
@@ -125,12 +245,12 @@ export default function ProfilePage() {
               <select
                 value={timezone}
                 onChange={(e) => setTimezone(e.target.value)}
-                className="w-full rounded-xl border border-surface-border bg-background px-3 py-2 text-xs focus:border-brand-primary focus:outline-none"
+                className="w-full rounded-xl border border-surface-border bg-background px-3 py-2 text-sm focus:border-brand-primary focus:outline-none"
               >
                 <option>Asia/Kolkata (IST +05:30)</option>
                 <option>Asia/Dubai (GST +04:00)</option>
-                <option>Europe/London (GMT +00:00)</option>
                 <option>America/New_York (EST -05:00)</option>
+                <option>Europe/London (GMT +00:00)</option>
               </select>
             </div>
             <div>
@@ -138,13 +258,11 @@ export default function ProfilePage() {
               <select
                 value={currency}
                 onChange={(e) => setCurrency(e.target.value)}
-                className="w-full rounded-xl border border-surface-border bg-background px-3 py-2 text-xs focus:border-brand-primary focus:outline-none"
+                className="w-full rounded-xl border border-surface-border bg-background px-3 py-2 text-sm focus:border-brand-primary focus:outline-none"
               >
                 <option>INR (₹)</option>
                 <option>USD ($)</option>
-                <option>GBP (£)</option>
                 <option>AED (د.إ)</option>
-                <option>EUR (€)</option>
               </select>
             </div>
           </div>
@@ -152,10 +270,11 @@ export default function ProfilePage() {
           <div className="flex justify-end pt-2">
             <button
               type="submit"
-              className="nova-gradient inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-semibold text-white"
+              disabled={saving || !userId}
+              className="nova-gradient inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-semibold text-white shadow-xs disabled:opacity-60"
             >
               <Save className="h-3.5 w-3.5" />
-              Save Profile
+              {saving ? "Saving..." : "Save Changes"}
             </button>
           </div>
         </form>
@@ -165,7 +284,7 @@ export default function ProfilePage() {
           <div className="space-y-4 rounded-2xl border border-surface-border bg-surface p-5">
             <div className="flex items-center gap-2 text-sm font-semibold">
               <Lock className="h-4 w-4 text-brand-primary" />
-              Security &amp; Multi-Factor Auth
+              Security &amp; Password Management
             </div>
 
             <div className="flex items-center justify-between rounded-xl border border-surface-border bg-background/60 p-3.5">
@@ -177,7 +296,7 @@ export default function ProfilePage() {
                 type="button"
                 onClick={() => {
                   setMfaEnabled((v) => !v);
-                  notify(`2FA ${!mfaEnabled ? "enabled" : "disabled"}.`);
+                  notify(`2FA ${!mfaEnabled ? "enabled" : "disabled"} (click Save Changes).`);
                 }}
                 className={`rounded-full px-3 py-1 text-[11px] font-semibold ${
                   mfaEnabled
@@ -189,14 +308,33 @@ export default function ProfilePage() {
               </button>
             </div>
 
-            <button
-              type="button"
-              onClick={() => notify("Password reset link sent to your email.")}
-              className="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-surface-border py-2 text-xs font-semibold hover:border-brand-primary"
-            >
-              <KeyRound className="h-3.5 w-3.5" />
-              Update Password
-            </button>
+            <div className="space-y-2">
+              <label className="block text-xs font-medium text-muted">New Password</label>
+              <div className="relative">
+                <input
+                  type={showPass ? "text" : "password"}
+                  value={newPassword}
+                  onChange={(e) => setNewPassword(e.target.value)}
+                  placeholder="Enter new password..."
+                  className="w-full rounded-xl border border-surface-border bg-background py-2 pr-10 pl-3 font-mono text-xs focus:border-brand-primary focus:outline-none"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPass((v) => !v)}
+                  className="absolute top-1/2 right-3 -translate-y-1/2 text-muted hover:text-foreground"
+                >
+                  {showPass ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                </button>
+              </div>
+              <button
+                type="button"
+                onClick={handleUpdatePassword}
+                className="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-surface-border py-2 text-xs font-semibold hover:border-brand-primary"
+              >
+                <KeyRound className="h-3.5 w-3.5" />
+                Update Password
+              </button>
+            </div>
           </div>
 
           <div className="space-y-3 rounded-2xl border border-surface-border bg-surface p-5">
@@ -236,6 +374,41 @@ export default function ProfilePage() {
         </div>
       </div>
 
+      {/* Role Permissions Summary */}
+      {permissions.length > 0 && (
+        <div className="rounded-2xl border border-surface-border bg-surface p-5">
+          <div className="mb-3 flex items-center justify-between">
+            <div className="flex items-center gap-2 text-sm font-semibold">
+              <ShieldCheck className="h-4 w-4 text-brand-primary" />
+              My Role Permissions ({role})
+            </div>
+            <span className="text-[11px] text-muted">Data Scope: {accessScope}</span>
+          </div>
+          <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+            {permissions.map((p) => (
+              <div
+                key={p.module}
+                className="rounded-xl border border-surface-border bg-background/60 p-3 text-xs"
+              >
+                <p className="font-semibold text-foreground">{p.module}</p>
+                <p className="mt-1 text-[11px] text-muted">
+                  {[
+                    p.view && "View",
+                    p.create && "Create",
+                    p.edit && "Edit",
+                    p.approve && "Approve",
+                    p.del && "Delete",
+                    p.exp && "Export",
+                  ]
+                    .filter(Boolean)
+                    .join(" · ") || "No Access"}
+                </p>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
       {/* Active Sessions */}
       <div className="rounded-2xl border border-surface-border bg-surface p-5">
         <div className="mb-3 flex items-center gap-2 text-sm font-semibold">
@@ -244,23 +417,29 @@ export default function ProfilePage() {
         </div>
         <div className="divide-y divide-surface-border">
           {sessions.map((s) => (
-            <div key={s.id} className="flex flex-wrap items-center justify-between gap-3 py-3 text-xs">
+            <div key={s.id} className="flex flex-wrap items-center justify-between gap-2 py-2.5 text-xs">
               <div>
                 <p className="font-semibold text-foreground">{s.device}</p>
-                <p className="text-muted">
+                <p className="text-[11px] text-muted">
                   IP: {s.ip} · {s.lastActive}
                 </p>
               </div>
-              <button
-                type="button"
-                onClick={() => {
-                  setSessions((prev) => prev.filter((item) => item.id !== s.id));
-                  notify(`Session ${s.id} revoked.`);
-                }}
-                className="rounded-lg border border-surface-border px-3 py-1 font-medium text-rose-500 hover:border-rose-500/40"
-              >
-                Revoke
-              </button>
+              {s.lastActive === "Active now" ? (
+                <span className="rounded-full bg-brand-green/15 px-2.5 py-0.5 text-[10px] font-semibold text-brand-teal dark:text-brand-green">
+                  Current Session
+                </span>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSessions((prev) => prev.filter((x) => x.id !== s.id));
+                    notify(`Revoked session ${s.id}.`);
+                  }}
+                  className="rounded-lg border border-surface-border px-2.5 py-1 text-[11px] font-medium text-rose-500 hover:border-rose-400"
+                >
+                  Revoke
+                </button>
+              )}
             </div>
           ))}
         </div>

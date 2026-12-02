@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { Suspense, useEffect, useRef, useState } from "react";
 import {
   Bell,
@@ -17,6 +17,7 @@ import {
   Moon,
   Plus,
   Search,
+  ShieldAlert,
   Sparkles,
   Sun,
   Target,
@@ -24,6 +25,9 @@ import {
   X,
 } from "lucide-react";
 import { NAV_GROUPS } from "@/lib/navigation";
+import { getRequiredModuleForPath } from "@/lib/rbac-routes";
+import { PermissionsProvider } from "@/lib/permissions";
+import type { PermRow } from "@/lib/rbac";
 import { NovaAiDrawer } from "@/components/ai/NovaAiDrawer";
 import { CommandPalette } from "./CommandPalette";
 import { NavIcon } from "./NavIcon";
@@ -39,15 +43,20 @@ const ROLES = [
 function SidebarNav({
   collapsed,
   onNavigate,
+  canViewPath,
 }: {
   collapsed: boolean;
   onNavigate: () => void;
+  canViewPath: (href: string) => boolean;
 }) {
   const pathname = usePathname();
 
   return (
     <nav className="min-h-0 flex-1 overflow-y-auto px-3 py-4 space-y-5">
-      {NAV_GROUPS.map((group) => (
+      {NAV_GROUPS.map((group) => {
+        const visibleItems = group.items.filter((item) => canViewPath(item.href));
+        if (visibleItems.length === 0) return null;
+        return (
         <div key={group.label}>
           {!collapsed && (
             <div className="mb-1.5 px-2.5 text-[10px] font-semibold tracking-wider text-muted/80 uppercase">
@@ -55,7 +64,7 @@ function SidebarNav({
             </div>
           )}
           <div className="space-y-0.5">
-            {group.items.map((item) => {
+            {visibleItems.map((item) => {
               const active = pathname === item.href;
               return (
                 <Link
@@ -98,13 +107,26 @@ function SidebarNav({
             })}
           </div>
         </div>
-      ))}
+        );
+      })}
     </nav>
   );
 }
 
-function AppShellInner({ children }: { children: React.ReactNode }) {
+type AuthUser = {
+  id: string;
+  name: string;
+  email: string;
+  role: string;
+  department: string;
+};
+
+export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
+  const router = useRouter();
+  const [authChecked, setAuthChecked] = useState(false);
+  const [authUser, setAuthUser] = useState<AuthUser | null>(null);
+  const [authPerms, setAuthPerms] = useState<PermRow[]>([]);
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [selectedRole, setSelectedRole] = useState(ROLES[0]);
@@ -124,6 +146,58 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
 
   const unreadCount = notifs.filter((n) => !n.read).length;
   const headerActionsRef = useRef<HTMLDivElement>(null);
+
+  function canViewPath(href: string) {
+    if (!authUser) return true;
+    if (authUser.role === "Super Admin") return true;
+    const reqMod = getRequiredModuleForPath(href);
+    if (!reqMod) return true;
+    const found = authPerms.find((p) => p.module === reqMod);
+    return Boolean(found?.view);
+  }
+
+  async function handleLogout() {
+    await fetch("/api/auth/logout", { method: "POST" }).catch(() => {});
+    setAuthUser(null);
+    setAuthPerms([]);
+    setRoleMenuOpen(false);
+    router.replace("/login");
+  }
+
+  useEffect(() => {
+    if (pathname === "/login") {
+      setAuthChecked(true);
+      return;
+    }
+    let active = true;
+    function syncAuth() {
+      fetch("/api/auth/me", { cache: "no-store" })
+        .then((r) => r.json())
+        .then((d) => {
+          if (!active) return;
+          if (!d?.authenticated || !d?.user) {
+            setAuthUser(null);
+            setAuthPerms([]);
+            setAuthChecked(true);
+            router.replace("/login");
+            return;
+          }
+          setAuthUser(d.user);
+          setAuthPerms(Array.isArray(d.permissions) ? d.permissions : []);
+          setSelectedRole(`${d.user.name} · ${d.user.role}`);
+          setAuthChecked(true);
+        })
+        .catch(() => {
+          if (active) setAuthChecked(true);
+        });
+    }
+    syncAuth();
+    window.addEventListener("focus", syncAuth);
+    return () => {
+      active = false;
+      window.removeEventListener("focus", syncAuth);
+    };
+  }, [pathname, router]);
 
   function closeAllMenus() {
     setRoleMenuOpen(false);
@@ -156,6 +230,14 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
     } catch {}
   }, []);
 
+  // Always scroll to top on page refresh and route navigation.
+  useEffect(() => {
+    if ("scrollRestoration" in window.history) {
+      window.history.scrollRestoration = "manual";
+    }
+    window.scrollTo({ top: 0, left: 0, behavior: "auto" });
+  }, [pathname]);
+
   useEffect(() => {
     function onKeyDown(e: KeyboardEvent) {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
@@ -185,8 +267,17 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
     return <>{children}</>;
   }
 
+  if (!authChecked || !authUser) {
+    return (
+      <div className="nova-ambient flex min-h-screen w-full items-center justify-center bg-background text-xs text-muted">
+        {!authChecked ? "Verifying workspace session..." : "Redirecting to login..."}
+      </div>
+    );
+  }
+
   return (
-    <div className="flex min-h-screen w-full max-w-full overflow-x-hidden bg-background text-foreground">
+    <PermissionsProvider value={{ user: authUser, permissions: authPerms, ready: authChecked }}>
+    <div className="flex min-h-screen w-full max-w-full overflow-x-clip bg-background text-foreground">
       {/* Mobile overlay */}
       {mobileOpen && (
         <div
@@ -197,7 +288,7 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
 
       {/* Left Sidebar */}
       <aside
-        className={`fixed inset-y-0 left-0 z-50 flex h-screen flex-col border-r border-surface-border bg-surface transition-all duration-200 lg:sticky lg:top-0 lg:h-screen ${
+        className={`fixed inset-y-0 left-0 z-50 flex h-screen flex-col border-r border-surface-border bg-surface transition-all duration-200 ${
           collapsed ? "w-[74px]" : "w-[84vw] max-w-[280px] lg:w-68"
         } ${mobileOpen ? "translate-x-0" : "-translate-x-full lg:translate-x-0"}`}
       >
@@ -259,6 +350,7 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
           <SidebarNav
             collapsed={collapsed}
             onNavigate={() => setMobileOpen(false)}
+            canViewPath={canViewPath}
           />
         </Suspense>
 
@@ -301,7 +393,11 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
       </aside>
 
       {/* Main Content Area */}
-      <div className="flex min-w-0 flex-1 flex-col">
+      <div
+        className={`flex min-w-0 flex-1 flex-col transition-all duration-200 ${
+          collapsed ? "lg:pl-[74px]" : "lg:pl-68"
+        }`}
+      >
         {/* Top Bar */}
         <header className="sticky top-0 z-30 flex h-14 items-center justify-between gap-2 border-b border-surface-border bg-surface/95 px-3 backdrop-blur-xl lg:h-16 lg:gap-3 lg:px-6">
           {/* Mobile Brand + Search */}
@@ -362,46 +458,45 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
                 <ChevronDown className="h-3.5 w-3.5 text-muted" />
               </button>
               {roleMenuOpen && (
-                <div className="absolute right-0 mt-1.5 w-60 rounded-xl border border-surface-border bg-surface p-1.5 shadow-lg">
-                  {ROLES.map((r) => (
-                    <button
-                      key={r}
-                      type="button"
-                      onClick={() => {
-                        setSelectedRole(r);
-                        setRoleMenuOpen(false);
-                      }}
-                      className={`flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-xs ${
-                        selectedRole === r
-                          ? "bg-brand-primary/10 font-semibold text-brand-primary"
-                          : "text-foreground hover:bg-background"
-                      }`}
+                <div className="absolute right-0 mt-2 w-60 overflow-hidden rounded-2xl border border-surface-border bg-surface p-1.5 shadow-2xl">
+                  {authUser && (
+                    <div className="border-b border-surface-border px-3 py-2.5">
+                      <p className="truncate text-xs font-semibold text-foreground">
+                        {authUser.name}
+                      </p>
+                      <p className="truncate text-[11px] text-muted">{authUser.email}</p>
+                      <span className="mt-1.5 inline-flex items-center gap-1 rounded-full bg-brand-green/15 px-2 py-0.5 text-[10px] font-semibold text-brand-teal dark:text-brand-green">
+                        <span className="h-1.5 w-1.5 rounded-full bg-brand-green" />
+                        {authUser.role}
+                      </span>
+                    </div>
+                  )}
+                  <div className="py-1">
+                    <Link
+                      href="/profile"
+                      onClick={() => setRoleMenuOpen(false)}
+                      className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-medium text-foreground transition-colors hover:bg-background"
                     >
-                      <span>{r}</span>
+                      <UserCircle className="h-4 w-4 text-brand-primary" />
+                      Profile Management
+                    </Link>
+                  </div>
+                  <div className="border-t border-surface-border pt-1">
+                    <button
+                      type="button"
+                      onClick={handleLogout}
+                      className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-xs font-semibold text-rose-500 transition-colors hover:bg-rose-500/10"
+                    >
+                      <LogOut className="h-4 w-4" />
+                      Logout
                     </button>
-                  ))}
-                  <div className="my-1 border-t border-surface-border" />
-                  <Link
-                    href="/profile"
-                    onClick={() => setRoleMenuOpen(false)}
-                    className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-xs font-medium text-foreground hover:bg-background"
-                  >
-                    <UserCircle className="h-3.5 w-3.5 text-brand-primary" />
-                    Profile Management
-                  </Link>
-                  <Link
-                    href="/login"
-                    onClick={() => setRoleMenuOpen(false)}
-                    className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-xs font-medium text-rose-500 hover:bg-background"
-                  >
-                    <LogOut className="h-3.5 w-3.5" />
-                    Admin Login / Switch Account
-                  </Link>
+                  </div>
                 </div>
               )}
             </div>
 
             {/* Quick Create */}
+            {authUser.role !== "Client Portal" && authUser.role !== "Client" && (
             <div className="relative">
               <button
                 type="button"
@@ -436,6 +531,7 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
                 </div>
               )}
             </div>
+            )}
 
             {/* Theme Toggle */}
             <button
@@ -553,51 +649,49 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
 
         {/* Page Body */}
         <main className="nova-ambient flex-1 p-3.5 pb-24 lg:p-6 lg:pb-6">
-          {children}
+          {pathname === "/login" ? (
+            children
+          ) : !authChecked ? (
+            <div className="flex min-h-[60vh] items-center justify-center text-xs text-muted">
+              Verifying workspace session...
+            </div>
+          ) : !authUser ? (
+            <div className="flex min-h-[60vh] items-center justify-center text-xs text-muted">
+              Redirecting to login...
+            </div>
+          ) : !canViewPath(pathname) ? (
+            <div className="mx-auto mt-16 max-w-md rounded-2xl border border-rose-500/30 bg-surface p-6 text-center shadow-xl">
+              <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-rose-500/10 text-rose-500">
+                <ShieldAlert className="h-6 w-6" />
+              </div>
+              <h2 className="text-base font-bold text-foreground">
+                Access Restricted (403)
+              </h2>
+              <p className="mt-1.5 text-xs text-muted">
+                Your role (<span className="font-semibold text-foreground">{authUser.role}</span>) does not have{" "}
+                <span className="font-semibold">View</span> permission for{" "}
+                <span className="font-semibold text-brand-primary">
+                  {getRequiredModuleForPath(pathname)}
+                </span>
+                .
+              </p>
+              <Link
+                href="/"
+                className="nova-gradient mt-4 inline-flex items-center justify-center rounded-xl px-4 py-2 text-xs font-semibold text-white"
+              >
+                Back to Dashboard
+              </Link>
+            </div>
+          ) : (
+            children
+          )}
         </main>
       </div>
 
       {/* Native Mobile Bottom Tab Bar */}
-      <nav className="pb-safe fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 border-t border-surface-border bg-surface/95 px-2 pt-1.5 backdrop-blur-xl lg:hidden">
-        {[
-          { label: "Home", href: "/", icon: LayoutDashboard },
-          { label: "CRM", href: "/crm", icon: Target },
-          { label: "Inbox", href: "/inbox", icon: Inbox, badge: "9" },
-          { label: "Projects", href: "/projects", icon: FolderKanban },
-        ].map((tab) => {
-          const Icon = tab.icon;
-          const active = pathname === tab.href;
-          return (
-            <Link
-              key={tab.href}
-              href={tab.href}
-              className={`relative flex flex-col items-center justify-center gap-0.5 rounded-xl py-1.5 text-[10px] font-semibold transition-all active:scale-95 ${
-                active
-                  ? "bg-brand-primary/12 text-brand-primary"
-                  : "text-muted"
-              }`}
-            >
-              <div className="relative">
-                <Icon className="h-4.5 w-4.5" />
-                {tab.badge && (
-                  <span className="absolute -top-1 -right-2 rounded-full bg-brand-green px-1 text-[8px] font-bold text-white">
-                    {tab.badge}
-                  </span>
-                )}
-              </div>
-              <span>{tab.label}</span>
-            </Link>
-          );
-        })}
-        <button
-          type="button"
-          onClick={() => setMobileOpen(true)}
-          className="flex flex-col items-center justify-center gap-0.5 rounded-xl py-1.5 text-[10px] font-semibold text-muted active:scale-95"
-        >
-          <Menu className="h-4.5 w-4.5" />
-          <span>Menu</span>
-        </button>
-      </nav>
+      <Suspense fallback={null}>
+        <BottomTabBar onOpenMenu={() => setMobileOpen(true)} />
+      </Suspense>
 
       <NovaAiDrawer open={aiOpen} onClose={() => setAiOpen(false)} />
       <CommandPalette
@@ -606,13 +700,50 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
         onOpenAi={() => setAiOpen(true)}
       />
     </div>
+    </PermissionsProvider>
   );
 }
 
-export function AppShell({ children }: { children: React.ReactNode }) {
+function BottomTabBar({ onOpenMenu }: { onOpenMenu: () => void }) {
+  const pathname = usePathname();
   return (
-    <Suspense fallback={<div className="min-h-screen bg-background">{children}</div>}>
-      <AppShellInner>{children}</AppShellInner>
-    </Suspense>
+    <nav className="pb-safe fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 border-t border-surface-border bg-surface/95 px-2 pt-1.5 backdrop-blur-xl lg:hidden">
+      {[
+        { label: "Home", href: "/", icon: LayoutDashboard },
+        { label: "CRM", href: "/crm", icon: Target },
+        { label: "Inbox", href: "/inbox", icon: Inbox, badge: "9" },
+        { label: "Projects", href: "/projects", icon: FolderKanban },
+      ].map((tab) => {
+        const Icon = tab.icon;
+        const active = pathname === tab.href;
+        return (
+          <Link
+            key={tab.href}
+            href={tab.href}
+            className={`relative flex flex-col items-center justify-center gap-0.5 rounded-xl py-1.5 text-[10px] font-semibold transition-all active:scale-95 ${
+              active ? "bg-brand-primary/12 text-brand-primary" : "text-muted"
+            }`}
+          >
+            <div className="relative">
+              <Icon className="h-4.5 w-4.5" />
+              {tab.badge && (
+                <span className="absolute -top-1 -right-2 rounded-full bg-brand-green px-1 text-[8px] font-bold text-white">
+                  {tab.badge}
+                </span>
+              )}
+            </div>
+            <span>{tab.label}</span>
+          </Link>
+        );
+      })}
+      <button
+        type="button"
+        onClick={onOpenMenu}
+        className="flex flex-col items-center justify-center gap-0.5 rounded-xl py-1.5 text-[10px] font-semibold text-muted active:scale-95"
+      >
+        <Menu className="h-4.5 w-4.5" />
+        <span>Menu</span>
+      </button>
+    </nav>
   );
 }

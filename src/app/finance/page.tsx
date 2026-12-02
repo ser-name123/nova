@@ -20,6 +20,7 @@ import {
   X,
 } from "lucide-react";
 import { MiniSparkline } from "@/components/charts/MiniCharts";
+import { usePermissions } from "@/lib/permissions";
 import { downloadPdf } from "@/lib/pdf";
 
 type Status = "Paid" | "Pending" | "Overdue";
@@ -95,6 +96,12 @@ const TRIAL_BALANCE = [
 ];
 
 export default function FinancePage() {
+  const { can } = usePermissions();
+  const perm = {
+    create: can("Finance & Double-Entry", "create"),
+    edit: can("Finance & Double-Entry", "edit"),
+    del: can("Finance & Double-Entry", "del"),
+  };
   const [invoices, setInvoices] = useState<Invoice[]>(INITIAL);
   const [tab, setTab] = useState<"invoices" | "accounting" | "gst">("invoices");
   const [statusFilter, setStatusFilter] = useState<"All" | Status>("All");
@@ -250,9 +257,11 @@ export default function FinancePage() {
           <h1 className="mt-1 text-2xl font-bold">Invoices, GST &amp; Accounting Ledger</h1>
           <p className="text-sm text-muted">Double-entry Chart of Accounts · CGST/SGST/IGST · TDS · Multi-Currency (INR/USD/GBP/AED/EUR) &amp; gateways.</p>
         </div>
+        {perm.create && (
         <button type="button" onClick={openCreate} className="nova-gradient inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-xs font-semibold text-white shadow-xs transition-opacity hover:opacity-95">
           <Plus className="h-4 w-4" /> Build GST Invoice
         </button>
+        )}
       </div>
 
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
@@ -356,8 +365,8 @@ export default function FinancePage() {
                       <div className="flex items-center justify-end gap-1.5">
                         {inv.status !== "Paid" && <button type="button" onClick={() => notify(`Reminder sent to ${inv.client} via Email + WhatsApp.`)} title="Send reminder" className="rounded-lg border border-surface-border p-1.5 text-muted hover:text-amber-500"><BellRing className="h-3.5 w-3.5" /></button>}
                         <button type="button" onClick={() => downloadInvoice(inv)} title="Download PDF" className="rounded-lg border border-surface-border p-1.5 text-muted hover:text-brand-primary"><Download className="h-3.5 w-3.5" /></button>
-                        <button type="button" onClick={() => openEdit(inv)} title="Edit" className="rounded-lg border border-surface-border p-1.5 text-muted hover:text-brand-primary"><Pencil className="h-3.5 w-3.5" /></button>
-                        <button type="button" onClick={() => deleteInvoice(inv.id)} title="Delete" className="rounded-lg border border-surface-border p-1.5 text-muted hover:text-rose-500"><Trash2 className="h-3.5 w-3.5" /></button>
+                        {perm.edit && <button type="button" onClick={() => openEdit(inv)} title="Edit" className="rounded-lg border border-surface-border p-1.5 text-muted hover:text-brand-primary"><Pencil className="h-3.5 w-3.5" /></button>}
+                        {perm.del && <button type="button" onClick={() => deleteInvoice(inv.id)} title="Delete" className="rounded-lg border border-surface-border p-1.5 text-muted hover:text-rose-500"><Trash2 className="h-3.5 w-3.5" /></button>}
                         <button type="button" onClick={() => markPaid(inv.id)} className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold transition-transform hover:scale-105 ${statusTone[inv.status]}`}>{inv.status}</button>
                       </div>
                     </td>

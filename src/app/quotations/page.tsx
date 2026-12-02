@@ -16,6 +16,7 @@ import {
   X,
 } from "lucide-react";
 import { MiniSparkline } from "@/components/charts/MiniCharts";
+import { usePermissions } from "@/lib/permissions";
 import { downloadPdf } from "@/lib/pdf";
 
 type Status = "Sent" | "Pending" | "Accepted" | "Rejected";
@@ -90,6 +91,12 @@ const INITIAL: Quote[] = [
 ];
 
 export default function QuotationsPage() {
+  const { can } = usePermissions();
+  const perm = {
+    create: can("CRM & Sales", "create"),
+    edit: can("CRM & Sales", "edit"),
+    del: can("CRM & Sales", "del"),
+  };
   const [quotes, setQuotes] = useState<Quote[]>(INITIAL);
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<"All" | Status>("All");
@@ -257,9 +264,11 @@ export default function QuotationsPage() {
           <h1 className="mt-1 text-2xl font-bold">Multi-Currency Quotations</h1>
           <p className="text-sm text-muted">Item-wise pricing, recurring retainers, payment milestones &amp; 1-click Invoice / Project conversion.</p>
         </div>
+        {perm.create && (
         <button type="button" onClick={openCreate} className="nova-gradient inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-xs font-semibold text-white shadow-xs transition-opacity hover:opacity-95">
           <Plus className="h-4 w-4" /> Build Quotation
         </button>
+        )}
       </div>
 
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
@@ -315,8 +324,8 @@ export default function QuotationsPage() {
                   <td className="px-5 py-3.5">
                     <div className="flex items-center justify-end gap-1.5">
                       <button type="button" onClick={() => downloadQuote(q)} title="Download PDF" className="rounded-lg border border-surface-border p-1.5 text-muted hover:text-brand-primary"><Download className="h-3.5 w-3.5" /></button>
-                      <button type="button" onClick={() => openEdit(q)} title="Edit / Revise" className="rounded-lg border border-surface-border p-1.5 text-muted hover:text-brand-primary"><Pencil className="h-3.5 w-3.5" /></button>
-                      <button type="button" onClick={() => deleteQuote(q.id)} title="Delete" className="rounded-lg border border-surface-border p-1.5 text-muted hover:text-rose-500"><Trash2 className="h-3.5 w-3.5" /></button>
+                      {perm.edit && <button type="button" onClick={() => openEdit(q)} title="Edit / Revise" className="rounded-lg border border-surface-border p-1.5 text-muted hover:text-brand-primary"><Pencil className="h-3.5 w-3.5" /></button>}
+                      {perm.del && <button type="button" onClick={() => deleteQuote(q.id)} title="Delete" className="rounded-lg border border-surface-border p-1.5 text-muted hover:text-rose-500"><Trash2 className="h-3.5 w-3.5" /></button>}
                       {q.status === "Accepted" ? (
                         <button type="button" onClick={() => convert(q)} className="inline-flex items-center gap-1 rounded-lg bg-brand-green/15 px-2.5 py-1 text-xs font-semibold text-brand-teal hover:bg-brand-green/25 dark:text-brand-green"><ArrowRightLeft className="h-3 w-3" /> Convert</button>
                       ) : q.status === "Rejected" ? (

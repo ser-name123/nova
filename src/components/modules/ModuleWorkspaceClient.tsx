@@ -31,6 +31,8 @@ import type { NavItem } from "@/lib/navigation";
 import { NavIcon } from "@/components/layout/NavIcon";
 import { MiniSparkline } from "@/components/charts/MiniCharts";
 import { downloadPdf } from "@/lib/pdf";
+import { usePermissions } from "@/lib/permissions";
+import { getRequiredModuleForPath } from "@/lib/rbac-routes";
 
 /* ------------------------------------------------------------------ */
 /*  Deterministic pseudo-data helpers (stable per module)             */
@@ -235,6 +237,14 @@ type TabKey = "records" | "board" | "analytics" | "activity";
 
 export function ModuleWorkspaceClient({ mod }: { mod: NavItem }) {
   const profile = useMemo(() => profileFor(mod), [mod]);
+  const { can } = usePermissions();
+  const rbacModule = getRequiredModuleForPath(mod.href);
+  const perm = {
+    create: can(rbacModule, "create"),
+    edit: can(rbacModule, "edit"),
+    del: can(rbacModule, "del"),
+    exp: can(rbacModule, "exp"),
+  };
   const [records, setRecords] = useState<ModuleRecord[]>(() => buildRecords(mod, profile));
   const [tab, setTab] = useState<TabKey>("records");
 
@@ -541,30 +551,36 @@ export function ModuleWorkspaceClient({ mod }: { mod: NavItem }) {
               <RefreshCw className="h-3.5 w-3.5" />
               <span className="hidden sm:inline">Sync</span>
             </button>
-            <button
-              type="button"
-              onClick={exportCsv}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-surface-border bg-background/80 px-3 py-2 text-xs font-semibold text-muted hover:text-foreground"
-            >
-              <Download className="h-3.5 w-3.5" />
-              <span className="hidden sm:inline">CSV</span>
-            </button>
-            <button
-              type="button"
-              onClick={exportPdf}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-surface-border bg-background/80 px-3 py-2 text-xs font-semibold text-muted hover:text-foreground"
-            >
-              <FileText className="h-3.5 w-3.5" />
-              <span className="hidden sm:inline">PDF</span>
-            </button>
-            <button
-              type="button"
-              onClick={openCreate}
-              className="nova-gradient inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-semibold text-white shadow-xs transition-opacity hover:opacity-95"
-            >
-              <Plus className="h-4 w-4" />
-              New {profile.noun}
-            </button>
+            {perm.exp && (
+              <button
+                type="button"
+                onClick={exportCsv}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-surface-border bg-background/80 px-3 py-2 text-xs font-semibold text-muted hover:text-foreground"
+              >
+                <Download className="h-3.5 w-3.5" />
+                <span className="hidden sm:inline">CSV</span>
+              </button>
+            )}
+            {perm.exp && (
+              <button
+                type="button"
+                onClick={exportPdf}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-surface-border bg-background/80 px-3 py-2 text-xs font-semibold text-muted hover:text-foreground"
+              >
+                <FileText className="h-3.5 w-3.5" />
+                <span className="hidden sm:inline">PDF</span>
+              </button>
+            )}
+            {perm.create && (
+              <button
+                type="button"
+                onClick={openCreate}
+                className="nova-gradient inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-semibold text-white shadow-xs transition-opacity hover:opacity-95"
+              >
+                <Plus className="h-4 w-4" />
+                New {profile.noun}
+              </button>
+            )}
           </div>
         </div>
       </div>
@@ -677,12 +693,16 @@ export function ModuleWorkspaceClient({ mod }: { mod: NavItem }) {
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-surface-border bg-brand-primary/5 px-4 py-2 text-xs">
             <span className="font-semibold text-brand-primary">{selected.size} selected</span>
             <div className="flex items-center gap-2">
-              <button type="button" onClick={bulkComplete} className="inline-flex items-center gap-1 rounded-lg border border-surface-border bg-surface px-2.5 py-1 font-medium hover:border-brand-green">
-                <CheckCircle2 className="h-3.5 w-3.5 text-brand-green" /> Mark Complete
-              </button>
-              <button type="button" onClick={bulkDelete} className="inline-flex items-center gap-1 rounded-lg border border-surface-border bg-surface px-2.5 py-1 font-medium text-rose-500 hover:border-rose-400">
-                <Trash2 className="h-3.5 w-3.5" /> Delete
-              </button>
+              {perm.edit && (
+                <button type="button" onClick={bulkComplete} className="inline-flex items-center gap-1 rounded-lg border border-surface-border bg-surface px-2.5 py-1 font-medium hover:border-brand-green">
+                  <CheckCircle2 className="h-3.5 w-3.5 text-brand-green" /> Mark Complete
+                </button>
+              )}
+              {perm.del && (
+                <button type="button" onClick={bulkDelete} className="inline-flex items-center gap-1 rounded-lg border border-surface-border bg-surface px-2.5 py-1 font-medium text-rose-500 hover:border-rose-400">
+                  <Trash2 className="h-3.5 w-3.5" /> Delete
+                </button>
+              )}
               <button type="button" onClick={() => setSelected(new Set())} className="rounded-lg p-1 text-muted hover:text-foreground">
                 <X className="h-3.5 w-3.5" />
               </button>
@@ -744,7 +764,7 @@ export function ModuleWorkspaceClient({ mod }: { mod: NavItem }) {
                     <td className="px-3 py-3">
                       <button
                         type="button"
-                        onClick={() => cycleStatus(r.id)}
+                        onClick={perm.edit ? () => cycleStatus(r.id) : undefined}
                         title="Click to cycle status"
                         className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold transition-transform hover:scale-105 ${statusTone[r.status]}`}
                       >
@@ -752,31 +772,41 @@ export function ModuleWorkspaceClient({ mod }: { mod: NavItem }) {
                       </button>
                     </td>
                     <td className="px-5 py-3 text-right">
-                      <div className="relative inline-block">
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setRowMenu((v) => (v === r.id ? null : r.id));
-                          }}
-                          className="rounded-lg border border-surface-border p-1.5 text-muted hover:text-foreground"
-                        >
-                          <MoreHorizontal className="h-3.5 w-3.5" />
-                        </button>
-                        {rowMenu === r.id && (
-                          <div className="absolute right-0 z-20 mt-1.5 w-36 rounded-xl border border-surface-border bg-surface p-1.5 shadow-lg" onClick={(e) => e.stopPropagation()}>
-                            <button type="button" onClick={() => openEdit(r)} className="flex w-full items-center gap-2 rounded-lg px-3 py-1.5 text-left text-xs text-foreground hover:bg-background">
-                              <Pencil className="h-3.5 w-3.5 text-brand-primary" /> Edit
-                            </button>
-                            <button type="button" onClick={() => duplicate(r)} className="flex w-full items-center gap-2 rounded-lg px-3 py-1.5 text-left text-xs text-foreground hover:bg-background">
-                              <Copy className="h-3.5 w-3.5 text-brand-teal dark:text-brand-green" /> Duplicate
-                            </button>
-                            <button type="button" onClick={() => remove(r.id)} className="flex w-full items-center gap-2 rounded-lg px-3 py-1.5 text-left text-xs text-rose-500 hover:bg-background">
-                              <Trash2 className="h-3.5 w-3.5" /> Delete
-                            </button>
-                          </div>
-                        )}
-                      </div>
+                      {perm.edit || perm.create || perm.del ? (
+                        <div className="relative inline-block">
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setRowMenu((v) => (v === r.id ? null : r.id));
+                            }}
+                            className="rounded-lg border border-surface-border p-1.5 text-muted hover:text-foreground"
+                          >
+                            <MoreHorizontal className="h-3.5 w-3.5" />
+                          </button>
+                          {rowMenu === r.id && (
+                            <div className="absolute right-0 z-20 mt-1.5 w-36 rounded-xl border border-surface-border bg-surface p-1.5 shadow-lg" onClick={(e) => e.stopPropagation()}>
+                              {perm.edit && (
+                                <button type="button" onClick={() => openEdit(r)} className="flex w-full items-center gap-2 rounded-lg px-3 py-1.5 text-left text-xs text-foreground hover:bg-background">
+                                  <Pencil className="h-3.5 w-3.5 text-brand-primary" /> Edit
+                                </button>
+                              )}
+                              {perm.create && (
+                                <button type="button" onClick={() => duplicate(r)} className="flex w-full items-center gap-2 rounded-lg px-3 py-1.5 text-left text-xs text-foreground hover:bg-background">
+                                  <Copy className="h-3.5 w-3.5 text-brand-teal dark:text-brand-green" /> Duplicate
+                                </button>
+                              )}
+                              {perm.del && (
+                                <button type="button" onClick={() => remove(r.id)} className="flex w-full items-center gap-2 rounded-lg px-3 py-1.5 text-left text-xs text-rose-500 hover:bg-background">
+                                  <Trash2 className="h-3.5 w-3.5" /> Delete
+                                </button>
+                              )}
+                            </div>
+                          )}
+                        </div>
+                      ) : (
+                        <span className="text-[11px] text-muted/50">—</span>
+                      )}
                     </td>
                   </tr>
                 ))}
@@ -810,7 +840,7 @@ export function ModuleWorkspaceClient({ mod }: { mod: NavItem }) {
                       <button
                         key={r.id}
                         type="button"
-                        onClick={() => cycleStatus(r.id)}
+                        onClick={perm.edit ? () => cycleStatus(r.id) : undefined}
                         title="Click to advance status"
                         className="w-full rounded-lg border border-surface-border bg-surface p-3 text-left transition-colors hover:border-brand-primary/40"
                       >

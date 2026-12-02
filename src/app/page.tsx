@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { usePermissions } from "@/lib/permissions";
 import {
   ArrowUpRight,
   BellRing,
@@ -228,7 +229,43 @@ const SYSTEM_MODULES = [
 ];
 
 export default function HomeDashboard() {
-  const [tab, setTab] = useState<DashboardTab>("overview");
+  const { user } = usePermissions();
+  const isClientPortal = user?.role === "Client Portal" || user?.role === "Client";
+  const isMarketingRole =
+    user?.role === "SEO Manager" || user?.role === "SEO Executive" || user?.role === "Ads Manager";
+  const [tab, setTab] = useState<DashboardTab>(
+    isClientPortal ? "portal" : isMarketingRole ? "marketing" : "overview"
+  );
+  const [clientName, setClientName] = useState("Apex Infra Pvt Ltd");
+  const [clientStats, setClientStats] = useState({ running: 0, done: 0, mrr: 0 });
+
+  useEffect(() => {
+    if (!isClientPortal || !user) return;
+    const u = user;
+    Promise.all([
+      fetch("/api/clients", { cache: "no-store" }).then((r) => r.json()).catch(() => ({})),
+      fetch("/api/projects", { cache: "no-store" }).then((r) => r.json()).catch(() => ({})),
+    ]).then(([clRes, prRes]) => {
+      const list = Array.isArray(clRes?.clients) ? clRes.clients : [];
+      const myClient = list.find(
+        (c: { email?: string; contactName?: string; name?: string; mrrNum?: number }) =>
+          (u.email && c.email?.toLowerCase() === u.email.toLowerCase()) ||
+          (u.name && c.contactName?.toLowerCase() === u.name.toLowerCase())
+      );
+      if (!myClient?.name) return;
+      setClientName(myClient.name);
+      const projs = Array.isArray(prRes?.projects) ? prRes.projects : [];
+      const mine = projs.filter(
+        (p: { client: string; status: string }) =>
+          p.client.toLowerCase() === myClient.name.toLowerCase()
+      );
+      setClientStats({
+        running: mine.filter((p: { status: string }) => p.status !== "Completed").length,
+        done: mine.filter((p: { status: string }) => p.status === "Completed").length,
+        mrr: Number(myClient.mrrNum) || 0,
+      });
+    });
+  }, [isClientPortal, user]);
 
   return (
     <div className="mx-auto max-w-7xl space-y-6">
@@ -247,13 +284,16 @@ export default function HomeDashboard() {
               </span>
             </div>
             <h1 className="mt-1.5 text-lg font-bold tracking-tight text-foreground sm:mt-2 sm:text-2xl">
-              One Platform. Complete Business Control.
+              {isClientPortal ? `${clientName} · Client Portal` : "One Platform. Complete Business Control."}
             </h1>
             <p className="mt-0.5 text-xs text-muted sm:mt-1 sm:text-sm">
-              Unified command centre for CRM, Projects, SEO, Paid Ads, Finance, HR &amp; Vault.
+              {isClientPortal
+                ? "Your active projects, retainers, SEO/Ads reports, invoices & support tickets."
+                : "Unified command centre for CRM, Projects, SEO, Paid Ads, Finance, HR & Vault."}
             </p>
           </div>
 
+          {!isClientPortal && (
           <div className="no-scrollbar flex w-full items-center gap-1.5 overflow-x-auto rounded-xl border border-surface-border bg-background/80 p-1 lg:w-auto">
             {(
               [
@@ -277,10 +317,12 @@ export default function HomeDashboard() {
               </button>
             ))}
           </div>
+          )}
         </div>
       </section>
 
       {/* Mobile Native Quick-Action Strip */}
+      {!isClientPortal && (
       <section className="no-scrollbar -mx-1 flex items-center gap-2 overflow-x-auto px-1 lg:hidden">
         {[
           { label: "+ New Lead", href: "/crm" },
@@ -298,8 +340,10 @@ export default function HomeDashboard() {
           </Link>
         ))}
       </section>
+      )}
 
       {/* KPI Strip — 2-col compact app grid on mobile, 3-col on desktop */}
+      {!isClientPortal && (
       <section className="grid grid-cols-2 gap-2.5 sm:gap-4 xl:grid-cols-3">
         {KPIS.map((kpi) => {
           const Icon = kpi.icon;
@@ -336,6 +380,7 @@ export default function HomeDashboard() {
           );
         })}
       </section>
+      )}
 
       {tab === "overview" && (
         <div className="grid gap-6 lg:grid-cols-12">
@@ -608,28 +653,36 @@ export default function HomeDashboard() {
           <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
             <div>
               <span className="rounded-full bg-brand-primary/10 px-2.5 py-0.5 text-[11px] font-semibold text-brand-primary">
-                White-Label Client Portal Preview
+                {isClientPortal ? "Your Dedicated Client Workspace" : "White-Label Client Portal Preview"}
               </span>
               <h2 className="mt-2 text-lg font-bold">
-                Apex Infra Pvt Ltd — Client View
+                {clientName} — Client View
               </h2>
               <p className="text-xs text-muted">
                 Clients see only their own projects, quotations, invoices, SEO/Ads reports &amp; support tickets.
               </p>
             </div>
-            <Link
-              href="/clients"
-              className="rounded-xl border border-surface-border px-3.5 py-2 text-xs font-semibold hover:border-brand-primary"
-            >
-              Manage Client Access
-            </Link>
+            <div className="flex gap-2">
+              <Link
+                href="/projects"
+                className="nova-gradient rounded-xl px-3.5 py-2 text-xs font-semibold text-white"
+              >
+                View My Projects
+              </Link>
+              <Link
+                href="/clients"
+                className="rounded-xl border border-surface-border px-3.5 py-2 text-xs font-semibold hover:border-brand-primary"
+              >
+                {isClientPortal ? "My Account Details" : "Manage Client Access"}
+              </Link>
+            </div>
           </div>
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             {[
-              { title: "Project Progress", val: "74% Complete", icon: CheckCircle2 },
-              { title: "Pending Quotation", val: "1 Awaiting Approval", icon: BellRing },
-              { title: "SEO Organic Clicks", val: "+22.4% This Month", icon: Globe },
-              { title: "Open Support Tickets", val: "1 In Progress", icon: Users },
+              { title: "Running Projects", val: `${clientStats.running} Active`, icon: CheckCircle2 },
+              { title: "Completed Projects", val: `${clientStats.done} Done`, icon: FolderKanban },
+              { title: "Monthly Retainer", val: clientStats.mrr ? `₹${clientStats.mrr.toLocaleString("en-IN")}/mo` : "Active Retainer", icon: IndianRupee },
+              { title: "SEO & Ads Reports", val: "+22.4% Growth", icon: Globe },
             ].map((card) => {
               const Icon = card.icon;
               return (

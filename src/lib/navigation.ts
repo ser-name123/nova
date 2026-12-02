@@ -419,6 +419,14 @@ export const NAV_GROUPS: NavGroup[] = [
         highlights: ["14+ Built-in Roles", "Client/Project Scoping", "Finance Restrictions", "Approval Rights"],
       },
       {
+        title: "Services Catalog",
+        href: "/admin/services",
+        icon: "Briefcase",
+        phase: 1,
+        description: "Database-backed main services & sub-services catalog for client onboarding.",
+        highlights: ["Main Services", "Sub-Service Hierarchy", "Default Pricing & Cycle", "Client Sync"],
+      },
+      {
         title: "Integrations",
         href: "/admin/integrations",
         icon: "Plug",

@@ -1,6 +1,7 @@
 "use client";
 
-import { useMemo, useRef, useState } from "react";
+import Link from "next/link";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowRight,
   CheckCircle2,
@@ -24,6 +25,10 @@ import {
   X,
 } from "lucide-react";
 import { MiniSparkline } from "@/components/charts/MiniCharts";
+import { OptionSelect } from "@/components/ui/OptionSelect";
+import { usePermissions } from "@/lib/permissions";
+import type { ServiceRecord } from "@/lib/services";
+import type { ClientRecord } from "@/lib/clients";
 
 type Priority = string;
 type Lead = {
@@ -65,102 +70,6 @@ type Lead = {
 
 const STAGES = ["New", "Contacted", "Interested", "Meeting Scheduled", "Proposal Sent", "Negotiation", "Won"];
 
-const INITIAL_LEADS: Lead[] = [
-  {
-    id: "LD-409", name: "Rohan Mehta", jobTitle: "Marketing Director", company: "Apex Infra", website: "https://apexinfra.in",
-    service: "Website Dev + Technical SEO", servicesMulti: ["Website Dev", "Technical SEO"], source: "Meta Lead Form",
-    utmCampaign: "Q4-Infra-Meta-01", priority: "Hot", stage: "Proposal Sent", value: "₹2.40L", valueNum: 2.4,
-    currency: "INR", billingModel: "Hybrid (Setup + MRR)", email: "rohan@apexinfra.in", phone: "+91 98100 11223",
-    country: "India (GST)", city: "Mumbai", industry: "Real Estate & Infra", companySize: "51–200",
-    owner: "Aarav Sharma", followUp: "2026-12-02", timeline: "Immediate (<15d)", budgetConfirmed: true, decisionMaker: true,
-    preferredChannel: "WhatsApp", autoWelcomeMsg: true, autoFollowUp2d: true, score: 90,
-    tags: ["High Budget", "Retainer", "SEO"],
-    notes: "Needs corporate website redesign + technical SEO audit before Q1 launch.",
-    attachments: [
-      { name: "Apex-Website-RFP.pdf", size: "1.4 MB", category: "RFP / Brief" },
-      { name: "Company-Profile-2026.pdf", size: "820 KB", category: "Company Profile" },
-    ],
-  },
-  {
-    id: "LD-408", name: "Ananya Verma", jobTitle: "Founder", company: "Verve Dental", website: "https://vervedental.com",
-    service: "Local SEO (GMB) + Google Ads", servicesMulti: ["Local SEO (GMB)", "Google Ads"], source: "Google Ads",
-    utmCampaign: "Search-Clinic-Leads", priority: "Hot", stage: "Negotiation", value: "₹1.80L", valueNum: 1.8,
-    currency: "INR", billingModel: "Monthly Retainer", email: "ananya@vervedental.com", phone: "+91 90045 33210",
-    country: "India (GST)", city: "Delhi NCR", industry: "Healthcare & Clinics", companySize: "11–50",
-    owner: "Neha Kapoor", followUp: "2026-12-01", timeline: "Immediate (<15d)", budgetConfirmed: true, decisionMaker: true,
-    preferredChannel: "Phone", autoWelcomeMsg: true, autoFollowUp2d: true, score: 87,
-    tags: ["Retainer", "Urgent", "Paid Ads"],
-    notes: "3 dental clinics in South Delhi; wants Google Maps top-3 + search ads.",
-    attachments: [{ name: "Clinic-Locations.xlsx", size: "140 KB", category: "Other" }],
-  },
-  {
-    id: "LD-407", name: "Karan Gill", jobTitle: "Growth Head", company: "Kroma Apparel", website: "https://kroma.in",
-    service: "Meta Ads + TikTok Ads", servicesMulti: ["Meta Ads", "TikTok Ads"], source: "WhatsApp Bot",
-    utmCampaign: "WA-Inbound-D2C", priority: "Warm", stage: "Meeting Scheduled", value: "₹3.10L", valueNum: 3.1,
-    currency: "INR", billingModel: "Monthly Retainer", email: "karan@kroma.in", phone: "+91 99887 45612",
-    country: "India (GST)", city: "Bengaluru", industry: "E-Commerce & Retail", companySize: "51–200",
-    owner: "Vikram Patel", followUp: "2026-12-03", timeline: "This Month", budgetConfirmed: true, decisionMaker: false,
-    preferredChannel: "WhatsApp", autoWelcomeMsg: true, autoFollowUp2d: true, score: 78,
-    tags: ["High Budget", "Paid Ads"],
-    notes: "Scaling D2C winter collection ROAS across Meta & TikTok.",
-  },
-  {
-    id: "LD-406", name: "Priya Nair", jobTitle: "Partner", company: "FinEdge Advisory", website: "https://finedge.co",
-    service: "LinkedIn Ads + Technical SEO", servicesMulti: ["LinkedIn Ads", "Technical SEO"], source: "Website Form",
-    utmCampaign: "Organic-Blog-CTA", priority: "Warm", stage: "Interested", value: "₹1.50L", valueNum: 1.5,
-    currency: "INR", billingModel: "Hybrid (Setup + MRR)", email: "priya@finedge.co", phone: "+91 90012 77881",
-    country: "UAE / Dubai (Export)", city: "Dubai", industry: "Finance & Advisory", companySize: "11–50",
-    owner: "Aarav Sharma", followUp: "2026-12-04", timeline: "This Month", budgetConfirmed: false, decisionMaker: true,
-    preferredChannel: "Email", autoWelcomeMsg: true, autoFollowUp2d: true, score: 72,
-    tags: ["Enterprise"],
-    notes: "B2B lead gen targeting CFOs in UAE.",
-  },
-  {
-    id: "LD-405", name: "Saurabh Jain", jobTitle: "IT Manager", company: "Jain Logistics", website: "https://jainlog.in",
-    service: "Hosting & M365", servicesMulti: ["Hosting & M365"], source: "Email Inquiry",
-    priority: "Cold", stage: "Contacted", value: "₹0.65L", valueNum: 0.65,
-    currency: "INR", billingModel: "One-Time Project", email: "saurabh@jainlog.in", phone: "+91 98220 10934",
-    country: "India (GST)", city: "Pune", industry: "Logistics & Manufacturing", companySize: "51–200",
-    owner: "Neha Kapoor", timeline: "Next Quarter", budgetConfirmed: false, decisionMaker: false,
-    preferredChannel: "Email", autoWelcomeMsg: false, autoFollowUp2d: true, score: 45,
-    tags: ["Retainer"],
-    notes: "Migrating 25 mailboxes to Microsoft 365.",
-  },
-  {
-    id: "LD-404", name: "Megha Shah", jobTitle: "Principal Designer", company: "Bloom Interiors", website: "https://bloom.design",
-    service: "Website Dev + Local SEO (GMB)", servicesMulti: ["Website Dev", "Local SEO (GMB)"], source: "Referral",
-    priority: "Warm", stage: "New", value: "₹2.10L", valueNum: 2.1,
-    currency: "INR", billingModel: "One-Time Project", email: "megha@bloom.design", phone: "+91 97000 55412",
-    country: "India (GST)", city: "Ahmedabad", industry: "Real Estate & Infra", companySize: "1–10 Employees",
-    owner: "Aarav Sharma", timeline: "This Month", budgetConfirmed: true, decisionMaker: true,
-    preferredChannel: "WhatsApp", autoWelcomeMsg: true, autoFollowUp2d: true, score: 80,
-    tags: ["SEO"],
-    notes: "Portfolio website + local Ahmedabad SEO.",
-  },
-  {
-    id: "LD-403", name: "Dev Anand", jobTitle: "Director", company: "Nova Realty", website: "https://novarealty.in",
-    service: "Google Ads + WhatsApp Bot", servicesMulti: ["Google Ads", "WhatsApp Bot"], source: "Meta Lead Form",
-    priority: "Hot", stage: "New", value: "₹1.95L", valueNum: 1.95,
-    currency: "INR", billingModel: "Hybrid (Setup + MRR)", email: "dev@novarealty.in", phone: "+91 98333 21090",
-    country: "India (GST)", city: "Gurugram", industry: "Real Estate & Infra", companySize: "51–200",
-    owner: "Vikram Patel", timeline: "Immediate (<15d)", budgetConfirmed: true, decisionMaker: true,
-    preferredChannel: "WhatsApp", autoWelcomeMsg: true, autoFollowUp2d: true, score: 87,
-    tags: ["Urgent", "Paid Ads"],
-    notes: "Launching new luxury tower; needs Google Ads + WhatsApp lead bot.",
-  },
-  {
-    id: "LD-402", name: "Fatima Sheikh", jobTitle: "Operations Head", company: "CureWell Clinic", website: "https://curewell.in",
-    service: "Website Dev + Meta Ads", servicesMulti: ["Website Dev", "Meta Ads"], source: "WhatsApp Bot",
-    priority: "Warm", stage: "Meeting Scheduled", value: "₹2.80L", valueNum: 2.8,
-    currency: "INR", billingModel: "Monthly Retainer", email: "fatima@curewell.in", phone: "+91 90900 12345",
-    country: "India (GST)", city: "Hyderabad", industry: "Healthcare & Clinics", companySize: "11–50",
-    owner: "Neha Kapoor", timeline: "This Month", budgetConfirmed: true, decisionMaker: true,
-    preferredChannel: "Meet", autoWelcomeMsg: true, autoFollowUp2d: true, score: 80,
-    tags: ["Retainer", "High Budget"],
-    notes: "Full digital retainer for multi-specialty clinic.",
-  },
-];
-
 const priorityTone: Record<Priority, string> = {
   Hot: "bg-rose-500/10 text-rose-500",
   Warm: "bg-amber-500/10 text-amber-500",
@@ -170,7 +79,13 @@ const priorityTone: Record<Priority, string> = {
 const PRIORITY_ICON: Record<Priority, React.ElementType> = { Hot: Flame, Warm: Sun, Cold: Snowflake };
 
 export default function CrmPage() {
-  const [leads, setLeads] = useState<Lead[]>(INITIAL_LEADS);
+  const { can } = usePermissions();
+  const perm = {
+    create: can("CRM & Sales", "create"),
+    edit: can("CRM & Sales", "edit"),
+    del: can("CRM & Sales", "del"),
+  };
+  const [leads, setLeads] = useState<Lead[]>([]);
   const [view, setView] = useState<"board" | "table">("board");
   const [stageFilter, setStageFilter] = useState("All");
   const [priorityFilter, setPriorityFilter] = useState<"All" | Priority>("All");
@@ -240,17 +155,75 @@ export default function CrmPage() {
     "Paid Ads",
     "Enterprise",
   ]);
+  const [servicesCatalog, setServicesCatalog] = useState<ServiceRecord[]>([]);
+  const [existingClients, setExistingClients] = useState<ClientRecord[]>([]);
+  const [selectedClientId, setSelectedClientId] = useState("");
+  const [manualPriceOverride, setManualPriceOverride] = useState(false);
   const [serviceOptions, setServiceOptions] = useState<string[]>([
-    "Website Dev",
-    "Technical SEO",
-    "Local SEO (GMB)",
+    "SEO",
     "Google Ads",
     "Meta Ads",
-    "TikTok Ads",
-    "LinkedIn Ads",
-    "WhatsApp Bot",
+    "Website Dev",
+    "Branding",
+    "Social Media",
     "Hosting & M365",
+    "Content & Email",
   ]);
+
+  useEffect(() => {
+    fetch("/api/admin/services", { cache: "no-store" })
+      .then((r) => r.json())
+      .then((d) => {
+        if (Array.isArray(d.services)) {
+          setServicesCatalog(d.services);
+          const activeNames = d.services
+            .filter((s: ServiceRecord) => s.is_active)
+            .map((s: ServiceRecord) => s.name);
+          if (activeNames.length > 0) {
+            setServiceOptions(activeNames);
+          }
+        }
+      })
+      .catch(() => {});
+
+    fetch("/api/custom-options", { cache: "no-store" })
+      .then((r) => r.json())
+      .then((d) => {
+        const opts = (d?.options ?? {}) as Record<string, string[]>;
+        const merge = (setter: React.Dispatch<React.SetStateAction<string[]>>, key: string) => {
+          const saved = opts[key];
+          if (!Array.isArray(saved) || saved.length === 0) return;
+          setter(saved);
+        };
+        merge(setCountryOptions, "country");
+        merge(setIndustryOptions, "industry");
+        merge(setBillingOptions, "billing");
+        merge(setCurrencyOptions, "currency");
+        merge(setSourceOptions, "source");
+        merge(setTimelineOptions, "timeline");
+        merge(setStageOptions, "stage");
+        merge(setPriorityOptions, "priority");
+        merge(setTagOptions, "tag");
+      })
+      .catch(() => {});
+    fetch("/api/crm/leads", { cache: "no-store" })
+      .then((r) => r.json())
+      .then((d) => {
+        if (Array.isArray(d.leads)) {
+          setLeads(d.leads);
+        }
+      })
+      .catch(() => {});
+
+    fetch("/api/clients", { cache: "no-store" })
+      .then((r) => r.json())
+      .then((d) => {
+        if (Array.isArray(d.clients)) {
+          setExistingClients(d.clients);
+        }
+      })
+      .catch(() => {});
+  }, []);
   const [timelineOptions, setTimelineOptions] = useState([
     "Immediate (<15d)",
     "This Month",
@@ -333,6 +306,7 @@ export default function CrmPage() {
   ];
 
   function resetForm() {
+    setSelectedClientId("");
     setName("");
     setCompany("");
     setJobTitle("");
@@ -343,7 +317,8 @@ export default function CrmPage() {
     setSource("Manual Entry");
     setStage("New");
     setPriority("Hot");
-    setValue("150000");
+    setValue("70000");
+    setManualPriceOverride(false);
     setOwner("Auto-Assign (Round Robin)");
     setFollowUp("");
     setTags(["Retainer"]);
@@ -352,10 +327,10 @@ export default function CrmPage() {
     setCity("");
     setIndustry("Real Estate & Infra");
     setCompanySize("11–50");
-    setServicesMulti(["Website Dev", "Technical SEO"]);
+    setServicesMulti(["SEO", "Website Dev"]);
     setBillingModel("Hybrid (Setup + MRR)");
     setCurrency("INR");
-    setMrrValue("45000");
+    setMrrValue("70000");
     setUtmCampaign("");
     setLostReason("Price / Budget Mismatch");
     setPreferredChannel("WhatsApp");
@@ -428,16 +403,121 @@ export default function CrmPage() {
       if (!priorityOptions.includes(val)) setPriorityOptions((p) => [...p, val]);
       setPriority(val);
     }
+    const persistedVal = field === "currency" ? val.toUpperCase() : val;
+    fetch("/api/custom-options", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ field_key: field, value: persistedVal }),
+    }).catch(() => {});
     setCustomOptionVal("");
     setAddingField(null);
+  }
+
+  function removeCustomOption(
+    field:
+      | "country"
+      | "industry"
+      | "billing"
+      | "timeline"
+      | "priority"
+      | "currency"
+      | "source"
+      | "stage"
+      | "tag",
+    targetVal: string
+  ) {
+    if (!targetVal) return;
+    if (field === "country" && countryOptions.length > 1) {
+      const next = countryOptions.filter((x) => x !== targetVal);
+      setCountryOptions(next);
+      if (country === targetVal) setCountry(next[0]);
+    } else if (field === "industry" && industryOptions.length > 1) {
+      const next = industryOptions.filter((x) => x !== targetVal);
+      setIndustryOptions(next);
+      if (industry === targetVal) setIndustry(next[0]);
+    } else if (field === "billing" && billingOptions.length > 1) {
+      const next = billingOptions.filter((x) => x !== targetVal);
+      setBillingOptions(next);
+      if (billingModel === targetVal) setBillingModel(next[0]);
+    } else if (field === "timeline" && timelineOptions.length > 1) {
+      const next = timelineOptions.filter((x) => x !== targetVal);
+      setTimelineOptions(next);
+      if (timeline === targetVal) setTimeline(next[0]);
+    } else if (field === "currency" && currencyOptions.length > 1) {
+      const next = currencyOptions.filter((x) => x !== targetVal);
+      setCurrencyOptions(next);
+      if (currency === targetVal) setCurrency(next[0]);
+    } else if (field === "source" && sourceOptions.length > 1) {
+      const next = sourceOptions.filter((x) => x !== targetVal);
+      setSourceOptions(next);
+      if (source === targetVal) setSource(next[0]);
+    } else if (field === "stage" && stageOptions.length > 1) {
+      const next = stageOptions.filter((x) => x !== targetVal);
+      setStageOptions(next);
+      if (stage === targetVal) setStage(next[0]);
+    } else if (field === "priority" && priorityOptions.length > 1) {
+      const next = priorityOptions.filter((x) => x !== targetVal);
+      setPriorityOptions(next);
+      if (priority === targetVal) setPriority(next[0]);
+    } else if (field === "tag" && tagOptions.length > 1) {
+      setTagOptions((p) => p.filter((x) => x !== targetVal));
+      setTags((p) => p.filter((x) => x !== targetVal));
+    }
+
+    fetch(
+      `/api/custom-options?field_key=${encodeURIComponent(field)}&value=${encodeURIComponent(targetVal)}`,
+      { method: "DELETE" }
+    ).catch(() => {});
+  }
+
+  function calculateServicesTotal(selected: string[], catalog: ServiceRecord[]) {
+    let total = 0;
+    for (const svc of catalog) {
+      if (!selected.includes(svc.name)) continue;
+      const selectedSubs = svc.sub_services.filter((sub) =>
+        selected.includes(sub.name)
+      );
+      if (selectedSubs.length > 0) {
+        total += selectedSubs.reduce((sum, sub) => sum + (Number(sub.default_price) || 0), 0);
+      } else {
+        total += Number(svc.base_price) || 0;
+      }
+    }
+    return total;
   }
 
   function toggleServiceChip(srv: string) {
     setServicesMulti((prev) => {
       const next = prev.includes(srv) ? prev.filter((x) => x !== srv) : [...prev, srv];
       if (next.length > 0) setService(next.join(" + "));
+      if (!manualPriceOverride && servicesCatalog.length > 0) {
+        const total = calculateServicesTotal(next, servicesCatalog);
+        setValue(String(total));
+        setMrrValue(String(total));
+      }
       return next;
     });
+  }
+
+  function handleSelectExistingClient(cid: string) {
+    setSelectedClientId(cid);
+    if (!cid) return;
+    const c = existingClients.find((x) => x.id === cid);
+    if (!c) return;
+    setName(c.contactName || "");
+    setJobTitle(c.contactRole || "");
+    setCompany(c.name || "");
+    setWebsite(c.website || "");
+    setEmail(c.email || "");
+    setPhone(c.phone || "");
+    setCity(c.address || "");
+    if (c.industry) {
+      if (!industryOptions.includes(c.industry)) {
+        setIndustryOptions((prev) => [...prev, c.industry]);
+      }
+      setIndustry(c.industry);
+    }
+    if (c.manager) setOwner(c.manager);
   }
 
   function openCreate() {
@@ -448,6 +528,7 @@ export default function CrmPage() {
 
   function openEdit(lead: Lead) {
     setEditingId(lead.id);
+    setManualPriceOverride(true);
     setName(lead.name);
     setCompany(lead.company);
     setJobTitle(lead.jobTitle ?? "");
@@ -516,7 +597,7 @@ export default function CrmPage() {
     return Math.min(100, s);
   }, [priority, value, email, phone, website, budgetConfirmed, decisionMaker]);
 
-  function saveLead(keepOpen = false) {
+  async function saveLead(keepOpen = false) {
     if (!name.trim() || !company.trim()) return;
     const rawAmt = billingModel === "Monthly Retainer" ? mrrValue : value;
     const numAmt = parseFloat(rawAmt.replace(/,/g, "")) || 0;
@@ -524,56 +605,60 @@ export default function CrmPage() {
     const formattedVal = `${sym}${numAmt.toLocaleString("en-IN")}`;
     const v = numAmt >= 1000 ? numAmt / 100000 : numAmt;
     if (editingId) {
-      setLeads((prev) =>
-        prev.map((l) =>
-          l.id === editingId
-            ? {
-                ...l,
-                name: name.trim(),
-                company: company.trim(),
-                jobTitle: jobTitle.trim(),
-                email: email.trim() || l.email,
-                phone: phone.trim() || l.phone,
-                website: website.trim(),
-                service,
-                source,
-                stage,
-                priority,
-                value: formattedVal,
-                valueNum: v,
-                owner,
-                followUp,
-                tags,
-                notes: notes.trim(),
-                score: liveScore,
-                timeline,
-                country,
-                city: city.trim(),
-                industry,
-                companySize,
-                servicesMulti,
-                billingModel,
-                currency,
-                utmCampaign: utmCampaign.trim(),
-                lostReason: stage === "Lost" ? lostReason : undefined,
-                budgetConfirmed,
-                decisionMaker,
-                preferredChannel,
-                autoWelcomeMsg,
-                autoFollowUp2d,
-                attachments,
-              }
-            : l
-        )
-      );
+      const updatedLead: Lead = {
+        id: editingId,
+        name: name.trim(),
+        company: company.trim(),
+        jobTitle: jobTitle.trim(),
+        email: email.trim() || (leads.find((l) => l.id === editingId)?.email ?? ""),
+        phone: phone.trim() || (leads.find((l) => l.id === editingId)?.phone ?? ""),
+        website: website.trim(),
+        service,
+        source,
+        stage,
+        priority,
+        value: formattedVal,
+        valueNum: v,
+        owner,
+        followUp,
+        tags,
+        notes: notes.trim(),
+        score: liveScore,
+        timeline,
+        country,
+        city: city.trim(),
+        industry,
+        companySize,
+        servicesMulti,
+        billingModel,
+        currency,
+        utmCampaign: utmCampaign.trim(),
+        lostReason: stage === "Lost" ? lostReason : undefined,
+        budgetConfirmed,
+        decisionMaker,
+        preferredChannel,
+        autoWelcomeMsg,
+        autoFollowUp2d,
+        attachments,
+      };
+      setLeads((prev) => prev.map((l) => (l.id === editingId ? updatedLead : l)));
       setModalOpen(false);
-      notify(`Lead ${editingId} updated.`);
+      fetch(`/api/crm/leads/${encodeURIComponent(editingId)}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(updatedLead),
+      }).catch(() => {});
+      notify(`Lead ${editingId} updated & saved to database.`);
       return;
     }
+    const maxNum = leads.reduce((mx, l) => {
+      const m = /^LD-(\d+)$/.exec(l.id);
+      return m ? Math.max(mx, parseInt(m[1], 10)) : mx;
+    }, 409);
     const assignedOwner =
       owner === "Auto-Assign (Round Robin)" ? "Aarav Sharma" : owner;
     const newLead: Lead = {
-      id: `LD-${410 + leads.length}`,
+      id: `LD-${maxNum + 1}`,
       name: name.trim(),
       company: company.trim(),
       jobTitle: jobTitle.trim(),
@@ -609,12 +694,20 @@ export default function CrmPage() {
       attachments,
     };
     setLeads((prev) => [newLead, ...prev]);
+    const res = await fetch("/api/crm/leads", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(newLead),
+    }).catch(() => null);
+    if (res && !res.ok) {
+      notify(`Lead saved locally, DB sync failed.`);
+    }
     if (keepOpen) {
       resetForm();
-      notify(`Lead ${newLead.name} (${newLead.id}) saved · Ready for next!`);
+      notify(`Lead ${newLead.name} (${newLead.id}) saved to database · Ready for next!`);
     } else {
       setModalOpen(false);
-      notify(`Lead ${newLead.name} (${newLead.id}) assigned to ${assignedOwner}.`);
+      notify(`Lead ${newLead.name} (${newLead.id}) saved & assigned to ${assignedOwner}.`);
     }
   }
 
@@ -626,27 +719,114 @@ export default function CrmPage() {
   function deleteLead(id: string) {
     setLeads((prev) => prev.filter((l) => l.id !== id));
     setDetail(null);
+    fetch(`/api/crm/leads/${encodeURIComponent(id)}`, { method: "DELETE" }).catch(() => {});
     notify(`Lead ${id} deleted.`);
   }
 
   function advanceStage(id: string) {
+    const current = leads.find((l) => l.id === id);
+    if (!current) return;
+    const idx = STAGES.indexOf(current.stage);
+    const nextStage = STAGES[Math.min(idx + 1, STAGES.length - 1)];
     setLeads((prev) =>
-      prev.map((l) => {
-        if (l.id !== id) return l;
-        const idx = STAGES.indexOf(l.stage);
-        return { ...l, stage: STAGES[Math.min(idx + 1, STAGES.length - 1)] };
-      })
+      prev.map((l) => (l.id === id ? { ...l, stage: nextStage } : l))
     );
+    fetch(`/api/crm/leads/${encodeURIComponent(id)}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ stage: nextStage }),
+    }).catch(() => {});
   }
 
-  function moveToStage(id: string, stage: string) {
-    setLeads((prev) => prev.map((l) => (l.id === id ? { ...l, stage } : l)));
+  function moveToStage(id: string, nextStage: string) {
+    setLeads((prev) => prev.map((l) => (l.id === id ? { ...l, stage: nextStage } : l)));
+    fetch(`/api/crm/leads/${encodeURIComponent(id)}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ stage: nextStage }),
+    }).catch(() => {});
   }
 
-  function convertToClient(l: Lead) {
+  async function convertToClient(l: Lead) {
     setLeads((prev) => prev.map((x) => (x.id === l.id ? { ...x, stage: "Won" } : x)));
     setDetail(null);
-    notify(`${l.company} converted to Client · Project auto-created from template.`);
+    fetch(`/api/crm/leads/${encodeURIComponent(l.id)}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ stage: "Won" }),
+    }).catch(() => {});
+
+    const alreadyClient = existingClients.some(
+      (c) => c.name.trim().toLowerCase() === l.company.trim().toLowerCase()
+    );
+    if (alreadyClient) {
+      notify(`${l.company} already exists in Clients · Lead marked Won.`);
+      return;
+    }
+
+    const parsedDigits = parseInt(l.value.replace(/[^0-9]/g, ""), 10);
+    const mrrNum =
+      !Number.isNaN(parsedDigits) && parsedDigits > 0
+        ? parsedDigits
+        : Math.round((l.valueNum || 0.5) * 100000);
+
+    const maxCl = existingClients.reduce((mx, c) => {
+      const m = /^CL-(\d+)$/.exec(c.id);
+      return m ? Math.max(mx, parseInt(m[1], 10)) : mx;
+    }, 100);
+
+    const mainServiceNames = servicesCatalog.map((s) => s.name);
+    const rawMulti = l.servicesMulti?.length ? l.servicesMulti : l.service ? [l.service] : [];
+    const servicesList = rawMulti.filter((s) => mainServiceNames.length === 0 || mainServiceNames.includes(s));
+    const subServicesList = rawMulti.filter((s) => mainServiceNames.length > 0 && !mainServiceNames.includes(s));
+
+    const newClient: ClientRecord = {
+      id: `CL-${maxCl + 1}`,
+      name: l.company,
+      industry: l.industry || "Other",
+      website: l.website || "",
+      gstin: "",
+      companySize: l.companySize || "SME (15-100)",
+      contactName: l.name,
+      contactRole: l.jobTitle || "Primary Contact",
+      email: l.email,
+      phone: l.phone,
+      altPhone: "",
+      address: l.city || "",
+      manager: l.owner || "Aarav Sharma",
+      servicesList: servicesList.length ? servicesList : [l.service || "SEO"],
+      subServicesList,
+      services: l.service || "Retainer Services",
+      mrrNum,
+      billingCycle: l.billingModel?.includes("One-Time") ? "One-Time" : "Monthly",
+      contractStart: new Date().toISOString().slice(0, 10),
+      renewalDate: new Date(Date.now() + 365 * 86400000).toISOString().slice(0, 10),
+      portal: "Active",
+      margin: 45,
+      projects: 1,
+      completedProjects: 0,
+      openInvoices: 0,
+      credentials: 0,
+      health: "Healthy",
+      notes: l.notes || `Converted from CRM Lead ${l.id}.`,
+    };
+
+    try {
+      const res = await fetch("/api/clients", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(newClient),
+      });
+      const data = await res.json();
+      if (res.ok && data.client) {
+        setExistingClients((prev) => [data.client, ...prev]);
+        notify(`${l.company} converted & saved to Clients!`);
+      } else {
+        notify(data.error ?? `Lead marked Won, but client save failed.`);
+      }
+    } catch {
+      notify(`Lead marked Won, network error saving client.`);
+    }
   }
 
   return (
@@ -665,10 +845,12 @@ export default function CrmPage() {
           <h1 className="mt-1 text-2xl font-bold">Leads &amp; Sales Pipeline</h1>
           <p className="text-sm text-muted">Multi-channel capture · auto-assignment · drag through stages to close.</p>
         </div>
+        {perm.create && (
         <button type="button" onClick={openCreate} className="nova-gradient inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-xs font-semibold text-white shadow-xs transition-opacity hover:opacity-95">
           <Plus className="h-4 w-4" />
           Add Manual Lead
         </button>
+        )}
       </div>
 
       {/* KPIs */}
@@ -888,8 +1070,8 @@ export default function CrmPage() {
                           <button type="button" onClick={() => notify(`Calling ${lead.name}…`)} title="Call" className="rounded-lg border border-surface-border p-1.5 text-muted hover:text-brand-primary"><Phone className="h-3.5 w-3.5" /></button>
                           <button type="button" onClick={() => notify(`Email composer opened for ${lead.name}`)} title="Email" className="rounded-lg border border-surface-border p-1.5 text-muted hover:text-brand-primary"><Mail className="h-3.5 w-3.5" /></button>
                           <button type="button" onClick={() => notify(`WhatsApp template queued for ${lead.name}`)} title="WhatsApp" className="rounded-lg border border-surface-border p-1.5 text-muted hover:text-brand-green"><MessageCircle className="h-3.5 w-3.5" /></button>
-                          <button type="button" onClick={() => openEdit(lead)} title="Edit" className="rounded-lg border border-surface-border p-1.5 text-muted hover:text-brand-primary"><Pencil className="h-3.5 w-3.5" /></button>
-                          <button type="button" onClick={() => deleteLead(lead.id)} title="Delete" className="rounded-lg border border-surface-border p-1.5 text-muted hover:text-rose-500"><Trash2 className="h-3.5 w-3.5" /></button>
+                          {perm.edit && <button type="button" onClick={() => openEdit(lead)} title="Edit" className="rounded-lg border border-surface-border p-1.5 text-muted hover:text-brand-primary"><Pencil className="h-3.5 w-3.5" /></button>}
+                          {perm.del && <button type="button" onClick={() => deleteLead(lead.id)} title="Delete" className="rounded-lg border border-surface-border p-1.5 text-muted hover:text-rose-500"><Trash2 className="h-3.5 w-3.5" /></button>}
                         </div>
                       </td>
                     </tr>
@@ -952,6 +1134,25 @@ export default function CrmPage() {
                 <p className="text-[11px] font-bold tracking-wider text-muted uppercase">
                   1. Contact, Company &amp; Geography
                 </p>
+                {!editingId && existingClients.length > 0 && (
+                  <div className="rounded-xl border border-brand-primary/30 bg-brand-primary/5 p-3">
+                    <label className="mb-1 block text-[11px] font-semibold text-brand-primary">
+                      Select Existing Client (Optional — Auto-fills details)
+                    </label>
+                    <select
+                      value={selectedClientId}
+                      onChange={(e) => handleSelectExistingClient(e.target.value)}
+                      className="w-full rounded-xl border border-surface-border bg-background px-3 py-2 text-xs focus:border-brand-primary focus:outline-none"
+                    >
+                      <option value="">— New Prospect (Manual Entry) —</option>
+                      {existingClients.map((c) => (
+                        <option key={c.id} value={c.id}>
+                          {c.name} ({c.contactName || c.industry})
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
                 <div className="grid gap-3 sm:grid-cols-2">
                   <div>
                     <label className="mb-1 block text-xs font-medium text-muted">
@@ -1063,15 +1264,12 @@ export default function CrmPage() {
                         </button>
                       </div>
                     ) : (
-                      <select
+                      <OptionSelect
                         value={country}
-                        onChange={(e) => setCountry(e.target.value)}
-                        className="w-full rounded-xl border border-surface-border bg-background px-3 py-2 text-xs focus:border-brand-primary focus:outline-none"
-                      >
-                        {countryOptions.map((c) => (
-                          <option key={c}>{c}</option>
-                        ))}
-                      </select>
+                        options={countryOptions}
+                        onChange={setCountry}
+                        onRemove={(val) => removeCustomOption("country", val)}
+                      />
                     )}
                   </div>
                   <div>
@@ -1125,15 +1323,12 @@ export default function CrmPage() {
                         </button>
                       </div>
                     ) : (
-                      <select
+                      <OptionSelect
                         value={industry}
-                        onChange={(e) => setIndustry(e.target.value)}
-                        className="w-full rounded-xl border border-surface-border bg-background px-3 py-2 text-xs focus:border-brand-primary focus:outline-none"
-                      >
-                        {industryOptions.map((ind) => (
-                          <option key={ind}>{ind}</option>
-                        ))}
-                      </select>
+                        options={industryOptions}
+                        onChange={setIndustry}
+                        onRemove={(val) => removeCustomOption("industry", val)}
+                      />
                     )}
                   </div>
                   <div>
@@ -1165,41 +1360,13 @@ export default function CrmPage() {
                     <label className="text-xs font-medium text-muted">
                       Services Interested (Multi-Select)
                     </label>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setAddingField(addingField === "service" ? null : "service");
-                        setCustomOptionVal("");
-                      }}
-                      className="text-[10px] font-semibold text-brand-primary hover:underline"
+                    <Link
+                      href="/admin/services"
+                      className="text-[10px] font-semibold text-brand-teal hover:underline dark:text-brand-green"
                     >
-                      {addingField === "service" ? "Cancel" : "+ Add Service"}
-                    </button>
+                      Manage in Admin →
+                    </Link>
                   </div>
-                  {addingField === "service" && (
-                    <div className="mb-2 flex gap-1.5">
-                      <input
-                        autoFocus
-                        value={customOptionVal}
-                        onChange={(e) => setCustomOptionVal(e.target.value)}
-                        onKeyDown={(e) => {
-                          if (e.key === "Enter") {
-                            e.preventDefault();
-                            addCustomOption("service");
-                          }
-                        }}
-                        placeholder="e.g. Mobile App Dev / AI Chatbot"
-                        className="min-w-0 flex-1 rounded-xl border border-brand-primary bg-background px-3 py-1.5 text-xs focus:outline-none"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => addCustomOption("service")}
-                        className="nova-gradient rounded-xl px-3 py-1.5 text-xs font-semibold text-white"
-                      >
-                        Add
-                      </button>
-                    </div>
-                  )}
                   <div className="flex flex-wrap gap-1.5">
                     {serviceOptions.map((srv) => (
                       <button
@@ -1215,6 +1382,42 @@ export default function CrmPage() {
                       </button>
                     ))}
                   </div>
+
+                  {/* Sub-Services from Admin Catalog for selected Main Services */}
+                  {servicesCatalog
+                    .filter(
+                      (svc) =>
+                        svc.is_active &&
+                        servicesMulti.includes(svc.name) &&
+                        svc.sub_services.some((sub) => sub.is_active)
+                    )
+                    .map((svc) => (
+                      <div
+                        key={svc.id}
+                        className="mt-2.5 rounded-xl border border-surface-border bg-background/60 p-2.5"
+                      >
+                        <p className="mb-1.5 text-[10px] font-semibold tracking-wider text-muted uppercase">
+                          {svc.name} · Sub-Services
+                        </p>
+                        <div className="flex flex-wrap gap-1.5">
+                          {svc.sub_services
+                            .filter((sub) => sub.is_active)
+                            .map((sub) => (
+                              <button
+                                key={sub.id}
+                                type="button"
+                                onClick={() => toggleServiceChip(sub.name)}
+                                className={`rounded-md px-2 py-1 text-[10px] font-medium transition-colors ${servicesMulti.includes(sub.name)
+                                    ? "bg-brand-primary/15 text-brand-primary ring-1 ring-brand-primary/40"
+                                    : "border border-surface-border bg-surface text-muted hover:text-foreground"
+                                  }`}
+                              >
+                                {sub.name}
+                              </button>
+                            ))}
+                        </div>
+                      </div>
+                    ))}
                 </div>
 
                 <div className="grid gap-3 sm:grid-cols-2">
@@ -1258,15 +1461,12 @@ export default function CrmPage() {
                         </button>
                       </div>
                     ) : (
-                      <select
+                      <OptionSelect
                         value={billingModel}
-                        onChange={(e) => setBillingModel(e.target.value)}
-                        className="w-full rounded-xl border border-surface-border bg-background px-3 py-2 text-xs focus:border-brand-primary focus:outline-none"
-                      >
-                        {billingOptions.map((b) => (
-                          <option key={b}>{b}</option>
-                        ))}
-                      </select>
+                        options={billingOptions}
+                        onChange={setBillingModel}
+                        onRemove={(val) => removeCustomOption("billing", val)}
+                      />
                     )}
                   </div>
                   <div>
@@ -1309,17 +1509,12 @@ export default function CrmPage() {
                         </button>
                       </div>
                     ) : (
-                      <select
+                      <OptionSelect
                         value={currency}
-                        onChange={(e) => setCurrency(e.target.value)}
-                        className="w-full rounded-xl border border-surface-border bg-background px-3 py-2 text-xs focus:border-brand-primary focus:outline-none"
-                      >
-                        {currencyOptions.map((c) => (
-                          <option key={c} value={c}>
-                            {c}
-                          </option>
-                        ))}
-                      </select>
+                        options={currencyOptions}
+                        onChange={setCurrency}
+                        onRemove={(val) => removeCustomOption("currency", val)}
+                      />
                     )}
                   </div>
                 </div>
@@ -1365,15 +1560,12 @@ export default function CrmPage() {
                         </button>
                       </div>
                     ) : (
-                      <select
+                      <OptionSelect
                         value={source}
-                        onChange={(e) => setSource(e.target.value)}
-                        className="w-full rounded-xl border border-surface-border bg-background px-3 py-2 text-xs focus:border-brand-primary focus:outline-none"
-                      >
-                        {sourceOptions.map((s) => (
-                          <option key={s}>{s}</option>
-                        ))}
-                      </select>
+                        options={sourceOptions}
+                        onChange={setSource}
+                        onRemove={(val) => removeCustomOption("source", val)}
+                      />
                     )}
                   </div>
                   <div>
@@ -1416,15 +1608,12 @@ export default function CrmPage() {
                         </button>
                       </div>
                     ) : (
-                      <select
+                      <OptionSelect
                         value={timeline}
-                        onChange={(e) => setTimeline(e.target.value)}
-                        className="w-full rounded-xl border border-surface-border bg-background px-3 py-2 text-xs focus:border-brand-primary focus:outline-none"
-                      >
-                        {timelineOptions.map((t) => (
-                          <option key={t}>{t}</option>
-                        ))}
-                      </select>
+                        options={timelineOptions}
+                        onChange={setTimeline}
+                        onRemove={(val) => removeCustomOption("timeline", val)}
+                      />
                     )}
                   </div>
                   <div>
@@ -1467,23 +1656,36 @@ export default function CrmPage() {
                         </button>
                       </div>
                     ) : (
-                      <select
+                      <OptionSelect
                         value={stage}
-                        onChange={(e) => setStage(e.target.value)}
-                        className="w-full rounded-xl border border-surface-border bg-background px-3 py-2 text-xs focus:border-brand-primary focus:outline-none"
-                      >
-                        {stageOptions.map((s) => (
-                          <option key={s}>{s}</option>
-                        ))}
-                      </select>
+                        options={stageOptions}
+                        onChange={setStage}
+                        onRemove={(val) => removeCustomOption("stage", val)}
+                      />
                     )}
                   </div>
                   <div>
-                    <label className="mb-1 block text-xs font-medium text-muted">
-                      {billingModel === "Monthly Retainer"
-                        ? "Monthly Retainer (MRR)"
-                        : "Estimated Deal Value"}
-                    </label>
+                    <div className="mb-1 flex items-center justify-between">
+                      <label className="text-xs font-medium text-muted">
+                        {billingModel === "Monthly Retainer"
+                          ? "Monthly Retainer (MRR)"
+                          : "Estimated Deal Value"}
+                      </label>
+                      {manualPriceOverride && servicesCatalog.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const total = calculateServicesTotal(servicesMulti, servicesCatalog);
+                            setManualPriceOverride(false);
+                            setValue(String(total));
+                            setMrrValue(String(total));
+                          }}
+                          className="text-[10px] font-semibold text-brand-primary hover:underline"
+                        >
+                          Auto (₹{calculateServicesTotal(servicesMulti, servicesCatalog).toLocaleString("en-IN")})
+                        </button>
+                      )}
+                    </div>
                     <div className="relative">
                       <span className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-xs text-muted">
                         {currency === "INR" ? "₹" : currency === "USD" ? "$" : currency === "GBP" ? "£" : `${currency} `}
@@ -1493,12 +1695,15 @@ export default function CrmPage() {
                         min="0"
                         step="any"
                         value={billingModel === "Monthly Retainer" ? mrrValue : value}
-                        onChange={(e) =>
-                          billingModel === "Monthly Retainer"
-                            ? setMrrValue(e.target.value)
-                            : setValue(e.target.value)
-                        }
-                        placeholder="150000"
+                        onChange={(e) => {
+                          setManualPriceOverride(true);
+                          if (billingModel === "Monthly Retainer") {
+                            setMrrValue(e.target.value);
+                          } else {
+                            setValue(e.target.value);
+                          }
+                        }}
+                        placeholder="70000"
                         className="w-full rounded-xl border border-surface-border bg-background py-2 pr-3 pl-11 text-sm focus:border-brand-primary focus:outline-none"
                       />
                     </div>
@@ -1570,18 +1775,32 @@ export default function CrmPage() {
                       const active = priority === p;
                       const tone = priorityTone[p] ?? "bg-brand-primary/10 text-brand-primary";
                       return (
-                        <button
+                        <div
                           key={p}
-                          type="button"
-                          onClick={() => setPriority(p)}
-                          className={`flex items-center justify-center gap-1.5 rounded-xl border py-2 text-xs font-semibold transition-colors ${active
+                          className={`relative flex items-center justify-center rounded-xl border text-xs font-semibold transition-colors ${active
                               ? `${tone} border-current`
                               : "border-surface-border bg-background text-muted hover:text-foreground"
                             }`}
                         >
-                          <PIcon className="h-3.5 w-3.5" />
-                          {p}
-                        </button>
+                          <button
+                            type="button"
+                            onClick={() => setPriority(p)}
+                            className="flex flex-1 items-center justify-center gap-1.5 py-2"
+                          >
+                            <PIcon className="h-3.5 w-3.5" />
+                            {p}
+                          </button>
+                          {priorityOptions.length > 1 && (
+                            <button
+                              type="button"
+                              onClick={() => removeCustomOption("priority", p)}
+                              title={`Remove "${p}"`}
+                              className="mr-1.5 rounded p-0.5 text-[10px] opacity-60 hover:bg-rose-500/15 hover:text-rose-400 hover:opacity-100"
+                            >
+                              <X className="h-3 w-3" />
+                            </button>
+                          )}
+                        </div>
                       );
                     })}
                   </div>
@@ -1662,17 +1881,31 @@ export default function CrmPage() {
                   )}
                   <div className="flex flex-wrap gap-1.5">
                     {tagOptions.map((t) => (
-                      <button
+                      <div
                         key={t}
-                        type="button"
-                        onClick={() => toggleTag(t)}
-                        className={`rounded-full px-2.5 py-1 text-[11px] font-medium transition-colors ${tags.includes(t)
+                        className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-medium transition-colors ${tags.includes(t)
                             ? "bg-brand-primary/15 text-brand-primary"
                             : "border border-surface-border bg-background text-muted hover:text-foreground"
                           }`}
                       >
-                        {t}
-                      </button>
+                        <button
+                          type="button"
+                          onClick={() => toggleTag(t)}
+                          className="text-left"
+                        >
+                          {t}
+                        </button>
+                        {tagOptions.length > 1 && (
+                          <button
+                            type="button"
+                            onClick={() => removeCustomOption("tag", t)}
+                            title={`Remove "${t}"`}
+                            className="rounded-full p-0.5 opacity-60 hover:bg-rose-500/15 hover:text-rose-400 hover:opacity-100"
+                          >
+                            <X className="h-2.5 w-2.5" />
+                          </button>
+                        )}
+                      </div>
                     ))}
                   </div>
                 </div>
@@ -2035,8 +2268,8 @@ export default function CrmPage() {
               </button>
             </div>
             <div className="mt-2 flex gap-2">
-              <button type="button" onClick={() => openEdit(detail)} className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl border border-surface-border px-4 py-2 text-xs font-semibold text-muted hover:border-brand-primary hover:text-brand-primary"><Pencil className="h-3.5 w-3.5" /> Edit</button>
-              <button type="button" onClick={() => deleteLead(detail.id)} className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl border border-surface-border px-4 py-2 text-xs font-semibold text-rose-500 hover:border-rose-400"><Trash2 className="h-3.5 w-3.5" /> Delete</button>
+              {perm.edit && <button type="button" onClick={() => openEdit(detail)} className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl border border-surface-border px-4 py-2 text-xs font-semibold text-muted hover:border-brand-primary hover:text-brand-primary"><Pencil className="h-3.5 w-3.5" /> Edit</button>}
+              {perm.del && <button type="button" onClick={() => deleteLead(detail.id)} className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl border border-surface-border px-4 py-2 text-xs font-semibold text-rose-500 hover:border-rose-400"><Trash2 className="h-3.5 w-3.5" /> Delete</button>}
             </div>
           </div>
         </div>

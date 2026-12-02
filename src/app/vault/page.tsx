@@ -18,6 +18,7 @@ import {
   X,
 } from "lucide-react";
 import { MiniSparkline } from "@/components/charts/MiniCharts";
+import { usePermissions } from "@/lib/permissions";
 
 type Secret = {
   id: string;
@@ -46,6 +47,12 @@ const catTone: Record<string, string> = {
 };
 
 export default function VaultPage() {
+  const { can } = usePermissions();
+  const perm = {
+    create: can("AES-256 Credentials Vault", "create"),
+    edit: can("AES-256 Credentials Vault", "edit"),
+    del: can("AES-256 Credentials Vault", "del"),
+  };
   const [secrets, setSecrets] = useState<Secret[]>(INITIAL);
   const [revealedId, setRevealedId] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
@@ -159,10 +166,12 @@ export default function VaultPage() {
           <h1 className="mt-1 text-2xl font-bold">Client Credentials &amp; Digital Assets Vault</h1>
           <p className="text-sm text-muted">AES-256 encrypted at rest · masked by default · role-based reveal &amp; immutable audit logging.</p>
         </div>
+        {perm.create && (
         <button type="button" onClick={openCreate} className="nova-gradient inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-xs font-semibold text-white shadow-xs transition-opacity hover:opacity-95">
           <Plus className="h-4 w-4" />
           Add Encrypted Secret
         </button>
+        )}
       </div>
 
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
@@ -236,8 +245,8 @@ export default function VaultPage() {
                     <RotateCw className="h-3.5 w-3.5" /> Rotate
                   </button>
                 )}
-                <button type="button" onClick={() => openEdit(item)} title="Edit" className="rounded-lg border border-surface-border p-1.5 text-muted hover:text-brand-primary"><Pencil className="h-3.5 w-3.5" /></button>
-                <button type="button" onClick={() => deleteSecret(item.id)} title="Delete" className="rounded-lg border border-surface-border p-1.5 text-muted hover:text-rose-500"><Trash2 className="h-3.5 w-3.5" /></button>
+                {perm.edit && <button type="button" onClick={() => openEdit(item)} title="Edit" className="rounded-lg border border-surface-border p-1.5 text-muted hover:text-brand-primary"><Pencil className="h-3.5 w-3.5" /></button>}
+                {perm.del && <button type="button" onClick={() => deleteSecret(item.id)} title="Delete" className="rounded-lg border border-surface-border p-1.5 text-muted hover:text-rose-500"><Trash2 className="h-3.5 w-3.5" /></button>}
               </div>
             </div>
           );

@@ -19,6 +19,7 @@ import {
   X,
 } from "lucide-react";
 import { MiniSparkline } from "@/components/charts/MiniCharts";
+import { usePermissions } from "@/lib/permissions";
 import { downloadPdf } from "@/lib/pdf";
 
 type Status = "Sent" | "Under Review" | "Approved" | "Rejected";
@@ -89,6 +90,12 @@ function calcTotals(items: LineItem[], discountPct: number, taxPct: number) {
 }
 
 export default function ProposalsPage() {
+  const { can } = usePermissions();
+  const perm = {
+    create: can("CRM & Sales", "create"),
+    edit: can("CRM & Sales", "edit"),
+    del: can("CRM & Sales", "del"),
+  };
   const [proposals, setProposals] = useState<Proposal[]>(INITIAL);
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<"All" | Status>("All");
@@ -262,10 +269,12 @@ export default function ProposalsPage() {
           <h1 className="mt-1 text-2xl font-bold">Branded Service Proposals</h1>
           <p className="text-sm text-muted">Version-controlled proposals with PDF export, open tracking, e-signature &amp; 1-click conversion.</p>
         </div>
+        {perm.create && (
         <button type="button" onClick={openCreate} className="nova-gradient inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-xs font-semibold text-white shadow-xs transition-opacity hover:opacity-95">
           <Plus className="h-4 w-4" />
           New from Template
         </button>
+        )}
       </div>
 
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
@@ -315,8 +324,8 @@ export default function ProposalsPage() {
               {p.status === "Approved" && (
                 <button type="button" onClick={() => notify(`${p.id} converted to Quotation.`)} className="inline-flex flex-1 items-center justify-center gap-1 rounded-lg bg-brand-green/15 py-1.5 text-[11px] font-semibold text-brand-teal dark:text-brand-green"><ArrowRightLeft className="h-3.5 w-3.5" /> Convert</button>
               )}
-              <button type="button" onClick={() => openEdit(p)} title="Edit" className="rounded-lg border border-surface-border px-2 py-1.5 text-muted hover:text-brand-primary"><Pencil className="h-3.5 w-3.5" /></button>
-              <button type="button" onClick={() => deleteProposal(p.id)} title="Delete" className="rounded-lg border border-surface-border px-2 py-1.5 text-muted hover:text-rose-500"><Trash2 className="h-3.5 w-3.5" /></button>
+              {perm.edit && <button type="button" onClick={() => openEdit(p)} title="Edit" className="rounded-lg border border-surface-border px-2 py-1.5 text-muted hover:text-brand-primary"><Pencil className="h-3.5 w-3.5" /></button>}
+              {perm.del && <button type="button" onClick={() => deleteProposal(p.id)} title="Delete" className="rounded-lg border border-surface-border px-2 py-1.5 text-muted hover:text-rose-500"><Trash2 className="h-3.5 w-3.5" /></button>}
             </div>
           </div>
         ))}
@@ -529,8 +538,8 @@ export default function ProposalsPage() {
               <button type="button" onClick={() => downloadProposal(detail)} className="nova-gradient inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl px-4 py-2.5 text-xs font-semibold text-white"><Download className="h-3.5 w-3.5" /> Download PDF</button>
             </div>
             <div className="mt-2 flex gap-2">
-              <button type="button" onClick={() => openEdit(detail)} className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl border border-surface-border px-4 py-2 text-xs font-semibold text-muted hover:border-brand-primary hover:text-brand-primary"><Pencil className="h-3.5 w-3.5" /> Edit</button>
-              <button type="button" onClick={() => deleteProposal(detail.id)} className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl border border-surface-border px-4 py-2 text-xs font-semibold text-rose-500 hover:border-rose-400"><Trash2 className="h-3.5 w-3.5" /> Delete</button>
+              {perm.edit && <button type="button" onClick={() => openEdit(detail)} className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl border border-surface-border px-4 py-2 text-xs font-semibold text-muted hover:border-brand-primary hover:text-brand-primary"><Pencil className="h-3.5 w-3.5" /> Edit</button>}
+              {perm.del && <button type="button" onClick={() => deleteProposal(detail.id)} className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl border border-surface-border px-4 py-2 text-xs font-semibold text-rose-500 hover:border-rose-400"><Trash2 className="h-3.5 w-3.5" /> Delete</button>}
             </div>
           </div>
         </div>
