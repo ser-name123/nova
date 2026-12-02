@@ -711,7 +711,7 @@ function BottomTabBar({ onOpenMenu }: { onOpenMenu: () => void }) {
       {[
         { label: "Home", href: "/", icon: LayoutDashboard },
         { label: "CRM", href: "/crm", icon: Target },
-        { label: "Inbox", href: "/inbox", icon: Inbox, badge: "9" },
+        { label: "Inbox", href: "/inbox", icon: Inbox },
         { label: "Projects", href: "/projects", icon: FolderKanban },
       ].map((tab) => {
         const Icon = tab.icon;
@@ -726,11 +726,6 @@ function BottomTabBar({ onOpenMenu }: { onOpenMenu: () => void }) {
           >
             <div className="relative">
               <Icon className="h-4.5 w-4.5" />
-              {tab.badge && (
-                <span className="absolute -top-1 -right-2 rounded-full bg-brand-green px-1 text-[8px] font-bold text-white">
-                  {tab.badge}
-                </span>
-              )}
             </div>
             <span>{tab.label}</span>
           </Link>

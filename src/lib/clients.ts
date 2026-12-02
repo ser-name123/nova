@@ -3,6 +3,181 @@ export type PortalStatus = "Active" | "Invited" | "Disabled";
 export type BillingCycle = "Monthly" | "Quarterly" | "Annual" | "One-Time";
 export type ClientStaffContact = { name: string; role: string; phone: string; email?: string };
 
+/**
+ * Advanced per-client portal access model.
+ *
+ * Each portal MODULE exposes granular CAPABILITIES (view / download / export /
+ * reveal / comment …). A client login is granted an explicit set of capability
+ * keys ("projects.view", "invoices.download", …). This replaces the old flat
+ * on/off section list while staying backward compatible: a legacy value that
+ * only lists bare section keys ("projects", "invoices") is expanded to that
+ * module's default capabilities by `normalizePortalPerms`.
+ */
+export type PortalCapability = {
+  key: string;
+  label: string;
+  /** Part of the "Standard" preset (view + download, no secrets/exports). */
+  standard?: boolean;
+  /** Elevated/sensitive capability (exports, reveal secrets, uploads). */
+  sensitive?: boolean;
+};
+
+export type PortalModule = {
+  key: string;
+  label: string;
+  desc: string;
+  icon: string;
+  capabilities: PortalCapability[];
+};
+
+export const PORTAL_MODULES: PortalModule[] = [
+  {
+    key: "projects",
+    label: "Projects & Progress",
+    desc: "Delivery tracking & milestones",
+    icon: "projects",
+    capabilities: [
+      { key: "projects.view", label: "View projects & live status", standard: true },
+      { key: "projects.tasks", label: "See task breakdown & milestones", standard: true },
+      { key: "projects.comment", label: "Comment & request changes" },
+      { key: "projects.reports", label: "Download progress reports", standard: true },
+    ],
+  },
+  {
+    key: "invoices",
+    label: "Invoices & Billing",
+    desc: "Payments & statements",
+    icon: "invoices",
+    capabilities: [
+      { key: "invoices.view", label: "View invoices & balance due", standard: true },
+      { key: "invoices.download", label: "Download invoice & receipt PDFs", standard: true },
+      { key: "invoices.history", label: "See full payment history" },
+    ],
+  },
+  {
+    key: "files",
+    label: "Files & Deliverables",
+    desc: "Shared documents & assets",
+    icon: "files",
+    capabilities: [
+      { key: "files.view", label: "Browse shared files", standard: true },
+      { key: "files.download", label: "Download deliverables", standard: true },
+      { key: "files.upload", label: "Upload files & brand assets", sensitive: true },
+    ],
+  },
+  {
+    key: "seo",
+    label: "SEO Reports",
+    desc: "Organic & ranking performance",
+    icon: "seo",
+    capabilities: [
+      { key: "seo.view", label: "View keyword & SEO dashboards", standard: true },
+      { key: "seo.export", label: "Export SEO data (CSV/PDF)", sensitive: true },
+    ],
+  },
+  {
+    key: "ads",
+    label: "Ad Campaign Reports",
+    desc: "Google & Meta paid media",
+    icon: "ads",
+    capabilities: [
+      { key: "ads.view", label: "View ad spend & performance" },
+      { key: "ads.export", label: "Export campaign reports", sensitive: true },
+    ],
+  },
+  {
+    key: "credentials",
+    label: "Shared Credentials",
+    desc: "Vault items shared with them",
+    icon: "credentials",
+    capabilities: [
+      { key: "credentials.view", label: "See credential list (masked)" },
+      { key: "credentials.reveal", label: "Reveal secret values", sensitive: true },
+    ],
+  },
+  {
+    key: "support",
+    label: "Support Tickets",
+    desc: "Help desk & requests",
+    icon: "support",
+    capabilities: [
+      { key: "support.view", label: "View ticket history", standard: true },
+      { key: "support.create", label: "Raise new tickets", standard: true },
+      { key: "support.comment", label: "Reply & add attachments", standard: true },
+    ],
+  },
+];
+
+/** Every capability key that exists. */
+export const ALL_PORTAL_CAPS: string[] = PORTAL_MODULES.flatMap((m) =>
+  m.capabilities.map((c) => c.key)
+);
+
+/** Standard preset: view + download across most modules, no secrets/exports. */
+export const DEFAULT_PORTAL_PERMISSIONS: string[] = PORTAL_MODULES.flatMap((m) =>
+  m.capabilities.filter((c) => c.standard).map((c) => c.key)
+);
+
+/** One-click access templates shown as chips in the UI. */
+export const PORTAL_PRESETS: { key: string; label: string; desc: string; caps: string[] }[] = [
+  { key: "full", label: "Full Access", desc: "Everything, incl. exports & reveal", caps: ALL_PORTAL_CAPS },
+  { key: "standard", label: "Standard", desc: "View + download, no secrets", caps: DEFAULT_PORTAL_PERMISSIONS },
+  {
+    key: "viewer",
+    label: "View Only",
+    desc: "Read-only across modules",
+    caps: ALL_PORTAL_CAPS.filter((k) => k.endsWith(".view")),
+  },
+  {
+    key: "reports",
+    label: "Reports Only",
+    desc: "Projects, SEO & ad reports",
+    caps: ["projects.view", "projects.reports", "seo.view", "ads.view", "files.view", "files.download"],
+  },
+  { key: "none", label: "Clear All", desc: "No portal access", caps: [] },
+];
+
+/**
+ * Expand legacy/flat permission values to capability keys, and drop any keys
+ * that no longer exist, so the editor always shows a valid state.
+ */
+export function normalizePortalPerms(perms: unknown): string[] {
+  if (!Array.isArray(perms)) return DEFAULT_PORTAL_PERMISSIONS;
+  const legacyMap: Record<string, string[]> = {
+    projects: ["projects.view", "projects.tasks", "projects.reports"],
+    invoices: ["invoices.view", "invoices.download"],
+    documents: ["files.view", "files.download"],
+    files: ["files.view", "files.download"],
+    seo_reports: ["seo.view"],
+    seo: ["seo.view"],
+    ad_reports: ["ads.view"],
+    ads: ["ads.view"],
+    credentials: ["credentials.view"],
+    support: ["support.view", "support.create", "support.comment"],
+  };
+  const out = new Set<string>();
+  for (const raw of perms) {
+    const key = String(raw);
+    if (ALL_PORTAL_CAPS.includes(key)) out.add(key);
+    else if (legacyMap[key]) legacyMap[key].forEach((k) => out.add(k));
+  }
+  return Array.from(out);
+}
+
+/**
+ * True when a Supabase error is "the portal_permissions column does not exist"
+ * (migration 008 not applied yet). Lets the API strip the field and retry so
+ * saves never break before the column is added.
+ */
+export function isMissingPortalPermsColumn(error: { code?: string; message?: string } | null): boolean {
+  if (!error) return false;
+  return (
+    error.code === "42703" ||
+    error.code === "PGRST204" ||
+    Boolean(error.message && error.message.toLowerCase().includes("portal_permissions"))
+  );
+}
+
 export type ClientRecord = {
   id: string;
   name: string;
@@ -33,6 +208,7 @@ export type ClientRecord = {
   health: ClientHealth;
   notes: string;
   staffContacts?: ClientStaffContact[];
+  portalPermissions?: string[];
 };
 
 export function rowToClient(r: Record<string, unknown>): ClientRecord {
@@ -70,6 +246,9 @@ export function rowToClient(r: Record<string, unknown>): ClientRecord {
     staffContacts: Array.isArray(r.staff_contacts)
       ? (r.staff_contacts as ClientStaffContact[])
       : [],
+    portalPermissions: Array.isArray(r.portal_permissions)
+      ? (r.portal_permissions as string[])
+      : DEFAULT_PORTAL_PERMISSIONS,
   };
 }
 
@@ -104,5 +283,6 @@ export function clientToRow(c: Partial<ClientRecord>) {
   if (c.health !== undefined) row.health = c.health;
   if (c.notes !== undefined) row.notes = c.notes;
   if (c.staffContacts !== undefined) row.staff_contacts = c.staffContacts;
+  if (c.portalPermissions !== undefined) row.portal_permissions = c.portalPermissions;
   return row;
 }

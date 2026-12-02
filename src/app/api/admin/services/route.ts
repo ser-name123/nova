@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getSupabaseAdminClient } from "@/lib/rbac";
-import { requireAdmin } from "@/lib/api-guard";
+import { requireAdmin, requireSession } from "@/lib/api-guard";
 import { SEED_SERVICES, type ServiceRecord, type SubServiceRecord } from "@/lib/services";
 
 async function ensureSeeded(supabase: ReturnType<typeof getSupabaseAdminClient>) {
@@ -41,7 +41,7 @@ async function ensureSeeded(supabase: ReturnType<typeof getSupabaseAdminClient>)
 }
 
 export async function GET() {
-  const auth = await requireAdmin();
+  const auth = await requireSession();
   if (auth instanceof NextResponse) return auth;
   try {
     const supabase = getSupabaseAdminClient();

@@ -142,6 +142,19 @@ export default function UserManagementPage() {
     });
   }, [users, search, roleFilter]);
 
+  // Reporting managers are real staff accounts — anyone who is not a client and
+  // not suspended can be a manager. This keeps the dropdown in sync with the
+  // users you actually create/manage on this page (no hardcoded names).
+  const managerOptions = useMemo(() => {
+    const names = users
+      .filter((u) => u.role !== "Client" && u.role !== "Client Portal")
+      .filter((u) => u.status !== "Suspended")
+      .filter((u) => u.id !== editingId)
+      .map((u) => u.name.trim())
+      .filter(Boolean);
+    return Array.from(new Set(names)).sort((a, b) => a.localeCompare(b));
+  }, [users, editingId]);
+
   const stats = useMemo(() => {
     const active = users.filter((u) => u.status === "Active").length;
     const invited = users.filter((u) => u.status === "Invited").length;
@@ -163,7 +176,7 @@ export default function UserManagementPage() {
     setPhone("");
     setRole("Sales Manager");
     setDepartment("Sales & CRM");
-    setManager("Aarav Sharma");
+    setManager("None");
     setAccessScope("Assigned Clients Only");
     setStatus("Active");
     setPassword("Nova@2026#1");
@@ -186,7 +199,7 @@ export default function UserManagementPage() {
     setPhone(u.phone ?? "");
     setRole(u.role);
     setDepartment(u.department ?? "Sales & CRM");
-    setManager(u.manager ?? "Aarav Sharma");
+    setManager(u.manager ?? "None");
     setAccessScope(u.accessScope ?? "Assigned Clients Only");
     setStatus(u.status);
     setMfaRequired(u.mfa);
@@ -409,6 +422,7 @@ export default function UserManagementPage() {
               <tr className="border-b border-surface-border text-xs text-muted">
                 <th className="px-5 py-3 font-medium">User</th>
                 <th className="px-4 py-3 font-medium">Department</th>
+                <th className="px-4 py-3 font-medium">Reporting To</th>
                 <th className="px-4 py-3 font-medium">Role</th>
                 <th className="px-4 py-3 font-medium">MFA</th>
                 <th className="px-4 py-3 font-medium">Last Active</th>
@@ -438,6 +452,23 @@ export default function UserManagementPage() {
                     </div>
                   </td>
                   <td className="px-4 py-3.5 text-xs text-muted">{u.department ?? "—"}</td>
+                  <td className="px-4 py-3.5 text-xs">
+                    {u.manager && u.manager !== "None" ? (
+                      <span className="inline-flex items-center gap-1.5">
+                        <span className="grid h-5 w-5 shrink-0 place-items-center rounded-full bg-brand-primary/10 text-[8px] font-bold text-brand-primary">
+                          {u.manager
+                            .split(" ")
+                            .map((w) => w[0])
+                            .join("")
+                            .slice(0, 2)
+                            .toUpperCase()}
+                        </span>
+                        <span className="text-foreground">{u.manager}</span>
+                      </span>
+                    ) : (
+                      <span className="text-muted">—</span>
+                    )}
+                  </td>
                   <td className="px-4 py-3.5">
                     <select
                       value={u.role}
@@ -639,12 +670,23 @@ export default function UserManagementPage() {
                       onChange={(e) => setManager(e.target.value)}
                       className="w-full rounded-xl border border-surface-border bg-background px-3 py-2 text-xs focus:border-brand-primary focus:outline-none"
                     >
-                      <option>Aarav Sharma</option>
-                      <option>Neha Kapoor</option>
-                      <option>Vikram Patel</option>
-                      <option>Ishita Rao</option>
-                      <option>None</option>
+                      <option value="None">None (top-level / no manager)</option>
+                      {/* Preserve a legacy manager value that no longer matches a user */}
+                      {manager &&
+                        manager !== "None" &&
+                        !managerOptions.includes(manager) && (
+                          <option value={manager}>{manager}</option>
+                        )}
+                      {managerOptions.map((m) => (
+                        <option key={m} value={m}>
+                          {m}
+                        </option>
+                      ))}
                     </select>
+                    <p className="mt-1 text-[10px] text-muted">
+                      Pulled live from active staff accounts. Add a staff user and they
+                      appear here automatically.
+                    </p>
                   </div>
                 </div>
               </div>

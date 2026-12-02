@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { getSupabaseAdminClient } from "@/lib/rbac";
 import { requirePermission } from "@/lib/api-guard";
-import { clientToRow, rowToClient, type ClientRecord } from "@/lib/clients";
+import { clientToRow, isMissingPortalPermsColumn, rowToClient, type ClientRecord } from "@/lib/clients";
 
 export async function GET() {
   const auth = await requirePermission("Client Portal & Profiles", "view");
@@ -41,11 +41,18 @@ export async function POST(req: Request) {
       id: body.id || `CL-${Date.now().toString().slice(-5)}`,
     });
 
-    const { data, error } = await supabase
+    let { data, error } = await supabase
       .from("clients")
       .insert(row)
       .select("*")
       .single();
+
+    // If migration 008 (portal_permissions) hasn't been applied yet, retry
+    // without that field so the client still saves.
+    if (error && isMissingPortalPermsColumn(error)) {
+      delete row.portal_permissions;
+      ({ data, error } = await supabase.from("clients").insert(row).select("*").single());
+    }
 
     if (error) {
       return NextResponse.json({ error: error.message }, { status: 400 });

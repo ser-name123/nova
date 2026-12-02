@@ -6,6 +6,9 @@ import {
   Building2,
   Calendar,
   CheckCircle2,
+  ChevronDown,
+  Eye,
+  EyeOff,
   ExternalLink,
   FileText,
   FolderKanban,
@@ -34,7 +37,14 @@ import { usePermissions } from "@/lib/permissions";
 import type { ServiceRecord } from "@/lib/services";
 import type { LeadRecord } from "@/lib/crm-leads";
 import type { ProjectRecord } from "@/lib/projects";
-import type { ClientStaffContact } from "@/lib/clients";
+import {
+  PORTAL_MODULES,
+  PORTAL_PRESETS,
+  ALL_PORTAL_CAPS,
+  DEFAULT_PORTAL_PERMISSIONS,
+  normalizePortalPerms,
+  type ClientStaffContact,
+} from "@/lib/clients";
 
 type ClientHealth = "Healthy" | "Watch" | "At Risk";
 type PortalStatus = "Active" | "Invited" | "Disabled";
@@ -70,6 +80,17 @@ type Client = {
   health: ClientHealth;
   notes: string;
   staffContacts?: ClientStaffContact[];
+  portalPermissions?: string[];
+};
+
+const PORTAL_MODULE_ICONS: Record<string, typeof ShieldCheck> = {
+  projects: FolderKanban,
+  invoices: Receipt,
+  files: FileText,
+  seo: TrendingUp,
+  ads: Globe,
+  credentials: KeyRound,
+  support: Mail,
 };
 
 const SERVICE_OPTIONS = [
@@ -362,6 +383,120 @@ export default function ClientsPage() {
   const [notes, setNotes] = useState("");
   const [sendWelcome, setSendWelcome] = useState(true);
   const [createChecklist, setCreateChecklist] = useState(true);
+  // Portal login provisioning (admin_users account for the client)
+  const [portalPassword, setPortalPassword] = useState("");
+  const [portalShowPass, setPortalShowPass] = useState(false);
+  const [portalAccount, setPortalAccount] = useState<{ exists: boolean; status?: string; lastActive?: string } | null>(null);
+  const [portalBusy, setPortalBusy] = useState(false);
+  const [portalPerms, setPortalPerms] = useState<string[]>(DEFAULT_PORTAL_PERMISSIONS);
+  const [portalModuleOpen, setPortalModuleOpen] = useState<string | null>(null);
+
+  function togglePortalPerm(key: string) {
+    setPortalPerms((prev) =>
+      prev.includes(key) ? prev.filter((k) => k !== key) : [...prev, key]
+    );
+  }
+  function togglePortalModule(moduleKey: string) {
+    const caps = PORTAL_MODULES.find((m) => m.key === moduleKey)?.capabilities.map((c) => c.key) ?? [];
+    setPortalPerms((prev) => {
+      const allOn = caps.every((k) => prev.includes(k));
+      return allOn ? prev.filter((k) => !caps.includes(k)) : Array.from(new Set([...prev, ...caps]));
+    });
+  }
+  function applyPortalPreset(caps: string[]) {
+    setPortalPerms([...caps]);
+  }
+  function portalModuleState(moduleKey: string): "all" | "some" | "none" {
+    const caps = PORTAL_MODULES.find((m) => m.key === moduleKey)?.capabilities.map((c) => c.key) ?? [];
+    const on = caps.filter((k) => portalPerms.includes(k)).length;
+    return on === 0 ? "none" : on === caps.length ? "all" : "some";
+  }
+  const activePortalModules = PORTAL_MODULES.filter((m) =>
+    m.capabilities.some((c) => portalPerms.includes(c.key))
+  ).length;
+
+  function genPortalPassword() {
+    const chars = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789@#!";
+    let p = "";
+    for (let i = 0; i < 12; i++) p += chars[Math.floor(Math.random() * chars.length)];
+    setPortalPassword(p);
+    setPortalShowPass(true);
+  }
+
+  async function provisionPortalLogin(opts: { email: string; name: string; password?: string; enabled?: boolean; silent?: boolean }) {
+    const email = opts.email.trim().toLowerCase();
+    if (!email) {
+      if (!opts.silent) notify("Client email is required to create portal login.");
+      return false;
+    }
+    setPortalBusy(true);
+    try {
+      const res = await fetch("/api/clients/portal", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email, name: opts.name, password: opts.password, enabled: opts.enabled }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        if (!opts.silent) notify(data?.error || "Could not provision portal login.");
+        return false;
+      }
+      setPortalAccount({ exists: true, status: opts.enabled === false ? "Suspended" : "Active" });
+      setPortalPassword("");
+      setPortalShowPass(false);
+      if (!opts.silent) {
+        notify(
+          data.created
+            ? `Portal login created for ${email}. Client can now sign in.`
+            : data.passwordSet
+              ? `Portal password updated for ${email}.`
+              : `Portal access updated for ${email}.`
+        );
+      }
+      return true;
+    } catch {
+      if (!opts.silent) notify("Network error while provisioning portal login.");
+      return false;
+    } finally {
+      setPortalBusy(false);
+    }
+  }
+
+  async function setPortalEnabled(email: string, name: string, enabled: boolean) {
+    setPortalBusy(true);
+    try {
+      const res = await fetch("/api/clients/portal", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: email.trim().toLowerCase(), name, enabled }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        notify(data?.error || "Could not update account status.");
+        return;
+      }
+      setPortalAccount((prev) => ({ exists: true, status: enabled ? "Active" : "Suspended", lastActive: prev?.lastActive }));
+      notify(enabled ? `Portal account re-activated for ${email}.` : `Portal account suspended — ${email} can no longer sign in.`);
+    } catch {
+      notify("Network error while updating account status.");
+    } finally {
+      setPortalBusy(false);
+    }
+  }
+
+  async function loadPortalStatus(email: string) {
+    setPortalAccount(null);
+    const e = email.trim().toLowerCase();
+    if (!e) return;
+    try {
+      const res = await fetch(`/api/clients/portal?email=${encodeURIComponent(e)}`, { cache: "no-store" });
+      const data = await res.json().catch(() => ({}));
+      if (data?.exists) setPortalAccount({ exists: true, status: data.account?.status, lastActive: data.account?.lastActive });
+      else setPortalAccount({ exists: false });
+    } catch {
+      setPortalAccount(null);
+    }
+  }
 
   function notify(msg: string) {
     setToast(msg);
@@ -556,11 +691,21 @@ export default function ClientsPage() {
     setNotes("");
     setSendWelcome(true);
     setCreateChecklist(true);
+    setPortalPassword("");
+    setPortalShowPass(false);
+    setPortalAccount({ exists: false });
+    setPortalPerms(DEFAULT_PORTAL_PERMISSIONS);
+    setPortalModuleOpen(null);
     setModalOpen(true);
   }
 
   function openEdit(c: Client) {
     setEditingId(c.id);
+    setPortalPassword("");
+    setPortalShowPass(false);
+    setPortalPerms(normalizePortalPerms(c.portalPermissions));
+    setPortalModuleOpen(null);
+    loadPortalStatus(c.email);
     setName(c.name);
     if (c.industry && !industries.includes(c.industry)) {
       setIndustries((prev) => [...prev, c.industry]);
@@ -637,15 +782,36 @@ export default function ClientsPage() {
         health,
         notes: notes.trim(),
         staffContacts,
+        portalPermissions: portalPerms,
       };
+      const editPortalPw = portalPassword.trim();
+      const shouldProvision = portal !== "Disabled" && editPortalPw.length > 0;
       setClients((prev) => prev.map((c) => (c.id === editingId ? updatedClient : c)));
-      setModalOpen(false);
-      fetch(`/api/clients/${encodeURIComponent(editingId)}`, {
+      await fetch(`/api/clients/${encodeURIComponent(editingId)}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(updatedClient),
       }).catch(() => {});
-      notify(`Client "${name.trim()}" updated & saved to database.`);
+      // If a portal password was entered on the main form, create/update the
+      // login too — so "Save Changes" alone is enough to give the client access.
+      if (shouldProvision) {
+        const ok = await provisionPortalLogin({
+          email: updatedClient.email,
+          name: updatedClient.contactName,
+          password: editPortalPw,
+          enabled: true,
+          silent: true,
+        });
+        setModalOpen(false);
+        notify(
+          ok
+            ? `Client "${name.trim()}" updated · portal login saved. Client can now sign in with ${updatedClient.email}.`
+            : `Client "${name.trim()}" updated, but portal login could not be saved. Try the "Create Portal Login" button.`
+        );
+      } else {
+        setModalOpen(false);
+        notify(`Client "${name.trim()}" updated & saved to database.`);
+      }
       return;
     }
 
@@ -684,8 +850,11 @@ export default function ClientsPage() {
       health,
       notes: notes.trim(),
       staffContacts,
+      portalPermissions: portalPerms,
     };
 
+    const provisionPortal = portal !== "Disabled" && portalPassword.trim().length > 0;
+    const portalPw = portalPassword.trim();
     setClients((prev) => [newClient, ...prev]);
     setModalOpen(false);
     const res = await fetch("/api/clients", {
@@ -697,8 +866,18 @@ export default function ClientsPage() {
       notify(`Client "${newClient.name}" saved locally (DB sync failed).`);
       return;
     }
+    // Auto-create the client's portal login so they immediately get a panel.
+    if (provisionPortal) {
+      await provisionPortalLogin({
+        email: newClient.email,
+        name: newClient.contactName,
+        password: portalPw,
+        enabled: true,
+        silent: true,
+      });
+    }
     notify(
-      `Client "${newClient.name}" saved to database${createChecklist ? " · onboarding checklist created" : ""}${sendWelcome ? " · welcome invite queued" : ""}.`
+      `Client "${newClient.name}" saved to database${provisionPortal ? " · portal login created" : ""}${createChecklist ? " · onboarding checklist created" : ""}.`
     );
   }
 
@@ -1575,6 +1754,232 @@ export default function ClientsPage() {
                       <option value="Watch">Watch</option>
                       <option value="At Risk">At Risk</option>
                     </select>
+                  </div>
+                </div>
+
+                {/* Portal Login & Password — provisions the client's admin_users account */}
+                <div className="rounded-xl border border-surface-border bg-background/40 p-3">
+                  <div className="mb-2 flex items-center justify-between">
+                    <p className="flex items-center gap-1.5 text-xs font-semibold text-foreground">
+                      <KeyRound className="h-3.5 w-3.5 text-brand-primary" />
+                      Portal Login &amp; Password
+                    </p>
+                    {portalAccount?.exists ? (
+                      <span className="inline-flex items-center gap-1 rounded-full bg-brand-green/15 px-2 py-0.5 text-[10px] font-semibold text-brand-teal dark:text-brand-green">
+                        <CheckCircle2 className="h-3 w-3" /> Login active
+                        {portalAccount.status ? ` · ${portalAccount.status}` : ""}
+                      </span>
+                    ) : (
+                      <span className="rounded-full bg-amber-500/10 px-2 py-0.5 text-[10px] font-semibold text-amber-500">
+                        No login yet
+                      </span>
+                    )}
+                  </div>
+                  <p className="mb-2 text-[10px] text-muted">
+                    Sign-in email: <span className="font-medium text-foreground">{email.trim() || "set contact email above"}</span>.
+                    The client uses this to log in and track their own projects.
+                  </p>
+                  <div className="flex items-center gap-2">
+                    <div className="relative flex-1">
+                      <input
+                        type={portalShowPass ? "text" : "password"}
+                        value={portalPassword}
+                        onChange={(e) => setPortalPassword(e.target.value)}
+                        placeholder={portalAccount?.exists ? "Enter new password to reset…" : "Set portal password…"}
+                        className="w-full rounded-xl border border-surface-border bg-background py-2 pr-9 pl-3 font-mono text-xs focus:border-brand-primary focus:outline-none"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setPortalShowPass((v) => !v)}
+                        className="absolute top-1/2 right-2.5 -translate-y-1/2 text-muted hover:text-foreground"
+                      >
+                        {portalShowPass ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+                      </button>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={genPortalPassword}
+                      className="inline-flex items-center gap-1 rounded-xl border border-surface-border px-2.5 py-2 text-[10px] font-semibold text-brand-primary hover:bg-brand-primary/5"
+                    >
+                      <KeyRound className="h-3 w-3" /> Generate
+                    </button>
+                  </div>
+                  {editingId && (
+                    <button
+                      type="button"
+                      disabled={portalBusy || !email.trim() || !portalPassword.trim()}
+                      onClick={() =>
+                        provisionPortalLogin({
+                          email,
+                          name: contactName,
+                          password: portalPassword.trim(),
+                          enabled: portal !== "Disabled",
+                        })
+                      }
+                      className="mt-2 w-full rounded-xl bg-brand-primary/10 px-3 py-2 text-[11px] font-semibold text-brand-primary hover:bg-brand-primary/15 disabled:cursor-not-allowed disabled:opacity-50"
+                    >
+                      {portalBusy
+                        ? "Saving…"
+                        : portalAccount?.exists
+                          ? "Reset Portal Password"
+                          : "Create Portal Login"}
+                    </button>
+                  )}
+                  {!editingId && (
+                    <p className="mt-2 text-[10px] text-muted">
+                      Set a password here and the portal login is created automatically when you register the client.
+                    </p>
+                  )}
+
+                  {/* Suspend / Activate — enforced on the login account */}
+                  {editingId && portalAccount?.exists && (
+                    <div className="mt-3 flex items-center justify-between rounded-lg border border-surface-border bg-background px-3 py-2">
+                      <div>
+                        <p className="text-[11px] font-semibold text-foreground">Account Status</p>
+                        <p className="text-[10px] text-muted">
+                          {portalAccount.status === "Suspended"
+                            ? "Suspended — client is blocked from signing in."
+                            : "Active — client can sign in to their portal."}
+                        </p>
+                      </div>
+                      {portalAccount.status === "Suspended" ? (
+                        <button
+                          type="button"
+                          disabled={portalBusy}
+                          onClick={() => setPortalEnabled(email, contactName, true)}
+                          className="rounded-lg bg-brand-green/15 px-3 py-1.5 text-[11px] font-semibold text-brand-teal hover:bg-brand-green/25 disabled:opacity-50 dark:text-brand-green"
+                        >
+                          Re-activate
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          disabled={portalBusy}
+                          onClick={() => setPortalEnabled(email, contactName, false)}
+                          className="rounded-lg bg-rose-500/10 px-3 py-1.5 text-[11px] font-semibold text-rose-500 hover:bg-rose-500/20 disabled:opacity-50"
+                        >
+                          Suspend Account
+                        </button>
+                      )}
+                    </div>
+                  )}
+                </div>
+
+                {/* Portal Permissions — granular, per-module access control */}
+                <div className="rounded-xl border border-surface-border bg-background/40 p-3">
+                  <div className="mb-2 flex items-center justify-between">
+                    <p className="flex items-center gap-1.5 text-xs font-semibold text-foreground">
+                      <ShieldCheck className="h-3.5 w-3.5 text-brand-primary" />
+                      Portal Permissions
+                    </p>
+                    <span className="rounded-full bg-brand-primary/10 px-2 py-0.5 text-[10px] font-semibold text-brand-primary">
+                      {activePortalModules} modules · {portalPerms.length}/{ALL_PORTAL_CAPS.length} capabilities
+                    </span>
+                  </div>
+
+                  {/* One-click access presets */}
+                  <div className="mb-3 flex flex-wrap gap-1.5">
+                    {PORTAL_PRESETS.map((preset) => {
+                      const isActive =
+                        preset.caps.length === portalPerms.length &&
+                        preset.caps.every((k) => portalPerms.includes(k));
+                      return (
+                        <button
+                          key={preset.key}
+                          type="button"
+                          title={preset.desc}
+                          onClick={() => applyPortalPreset(preset.caps)}
+                          className={`rounded-lg border px-2 py-1 text-[10px] font-semibold transition ${
+                            isActive
+                              ? "border-brand-primary bg-brand-primary/15 text-brand-primary"
+                              : "border-surface-border text-muted hover:border-brand-primary/40 hover:text-foreground"
+                          }`}
+                        >
+                          {preset.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  {/* Per-module granular capabilities */}
+                  <div className="space-y-1.5">
+                    {PORTAL_MODULES.map((m) => {
+                      const Icon = PORTAL_MODULE_ICONS[m.icon] ?? ShieldCheck;
+                      const state = portalModuleState(m.key);
+                      const open = portalModuleOpen === m.key;
+                      const onCount = m.capabilities.filter((c) => portalPerms.includes(c.key)).length;
+                      return (
+                        <div
+                          key={m.key}
+                          className={`rounded-lg border transition ${
+                            state === "none" ? "border-surface-border" : "border-brand-primary/30 bg-brand-primary/[0.04]"
+                          }`}
+                        >
+                          <div className="flex items-center gap-2 px-2.5 py-2">
+                            {/* Module master toggle */}
+                            <button
+                              type="button"
+                              onClick={() => togglePortalModule(m.key)}
+                              className={`grid h-4 w-4 shrink-0 place-items-center rounded border ${
+                                state === "all"
+                                  ? "border-brand-primary bg-brand-primary text-white"
+                                  : state === "some"
+                                    ? "border-brand-primary bg-brand-primary/30 text-brand-primary"
+                                    : "border-surface-border"
+                              }`}
+                              title={state === "none" ? "Enable module" : "Disable module"}
+                            >
+                              {state === "all" && <CheckCircle2 className="h-3 w-3" />}
+                              {state === "some" && <span className="h-0.5 w-2 rounded bg-brand-primary" />}
+                            </button>
+                            <Icon className="h-3.5 w-3.5 shrink-0 text-brand-primary" />
+                            <button
+                              type="button"
+                              onClick={() => setPortalModuleOpen(open ? null : m.key)}
+                              className="flex flex-1 items-center justify-between text-left"
+                            >
+                              <span>
+                                <span className="block text-[11px] font-semibold text-foreground">{m.label}</span>
+                                <span className="block text-[9px] text-muted">{m.desc}</span>
+                              </span>
+                              <span className="flex items-center gap-1.5">
+                                <span className="text-[9px] text-muted">{onCount}/{m.capabilities.length}</span>
+                                <ChevronDown className={`h-3.5 w-3.5 text-muted transition ${open ? "rotate-180" : ""}`} />
+                              </span>
+                            </button>
+                          </div>
+                          {open && (
+                            <div className="space-y-1 border-t border-surface-border/60 px-2.5 py-2 pl-9">
+                              {m.capabilities.map((c) => {
+                                const on = portalPerms.includes(c.key);
+                                return (
+                                  <button
+                                    key={c.key}
+                                    type="button"
+                                    onClick={() => togglePortalPerm(c.key)}
+                                    className="flex w-full items-center gap-2 text-left"
+                                  >
+                                    <span
+                                      className={`grid h-3.5 w-3.5 shrink-0 place-items-center rounded border ${
+                                        on ? "border-brand-primary bg-brand-primary text-white" : "border-surface-border"
+                                      }`}
+                                    >
+                                      {on && <CheckCircle2 className="h-2.5 w-2.5" />}
+                                    </span>
+                                    <span className="text-[10px] text-foreground">{c.label}</span>
+                                    {c.sensitive && (
+                                      <span className="ml-auto rounded bg-amber-500/10 px-1.5 py-0.5 text-[8px] font-semibold text-amber-500">
+                                        Sensitive
+                                      </span>
+                                    )}
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
                   </div>
                 </div>
 

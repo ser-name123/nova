@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { getSupabaseAdminClient } from "@/lib/rbac";
 import { requirePermission } from "@/lib/api-guard";
-import { clientToRow, rowToClient, type ClientRecord } from "@/lib/clients";
+import { clientToRow, isMissingPortalPermsColumn, rowToClient, type ClientRecord } from "@/lib/clients";
 
 export async function PATCH(
   req: Request,
@@ -16,12 +16,23 @@ export async function PATCH(
     delete updates.id;
 
     const supabase = getSupabaseAdminClient();
-    const { data, error } = await supabase
+    let { data, error } = await supabase
       .from("clients")
       .update(updates)
       .eq("id", id)
       .select("*")
       .single();
+
+    // Retry without portal_permissions if migration 008 isn't applied yet.
+    if (error && isMissingPortalPermsColumn(error)) {
+      delete updates.portal_permissions;
+      ({ data, error } = await supabase
+        .from("clients")
+        .update(updates)
+        .eq("id", id)
+        .select("*")
+        .single());
+    }
 
     if (error) {
       return NextResponse.json({ error: error.message }, { status: 400 });
