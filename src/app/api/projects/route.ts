@@ -1,11 +1,14 @@
 import { NextResponse } from "next/server";
 import { getSupabaseAdminClient } from "@/lib/rbac";
 import { requirePermission } from "@/lib/api-guard";
+import { getServerSession } from "@/lib/auth";
 import { projectToRow, rowToProject, SEED_PROJECTS, type ProjectRecord } from "@/lib/projects";
 
 export async function GET() {
   const auth = await requirePermission("Projects & Tasks", "view");
   if (auth instanceof NextResponse) return auth;
+  const session = await getServerSession();
+  const isClient = session?.role === "Client Portal" || session?.role === "Client";
   try {
     const supabase = getSupabaseAdminClient();
     const { data: existing, error } = await supabase
@@ -17,24 +20,33 @@ export async function GET() {
       return NextResponse.json({ error: error.message }, { status: 500 });
     }
 
-    if ((existing?.length ?? 0) === 0) {
+    let rows = existing ?? [];
+    if (rows.length === 0) {
       await supabase
         .from("projects")
         .upsert(SEED_PROJECTS.map((p) => projectToRow(p)), { onConflict: "id" });
-
       const { data: seeded } = await supabase
         .from("projects")
         .select("*")
         .order("created_at", { ascending: false });
-
-      return NextResponse.json({
-        projects: (seeded ?? []).map((r) => rowToProject(r as Record<string, unknown>)),
-      });
+      rows = seeded ?? [];
     }
 
-    return NextResponse.json({
-      projects: (existing ?? []).map((r) => rowToProject(r as Record<string, unknown>)),
-    });
+    let projects = rows.map((r) => rowToProject(r as Record<string, unknown>));
+
+    // Scope: a client only sees projects belonging to their own company.
+    if (isClient && session) {
+      const email = session.email.toLowerCase();
+      const { data: mine } = await supabase
+        .from("clients")
+        .select("name")
+        .ilike("email", email)
+        .maybeSingle();
+      const clientName = String(mine?.name ?? "").toLowerCase();
+      projects = projects.filter((p) => p.client.toLowerCase() === clientName);
+    }
+
+    return NextResponse.json({ projects });
   } catch (err) {
     const msg = err instanceof Error ? err.message : "Failed to fetch projects";
     return NextResponse.json({ error: msg }, { status: 500 });

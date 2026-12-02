@@ -1,11 +1,22 @@
 import { NextResponse } from "next/server";
 import { getSupabaseAdminClient } from "@/lib/rbac";
 import { requirePermission } from "@/lib/api-guard";
+import { getServerSession } from "@/lib/auth";
 import { clientToRow, isMissingPortalPermsColumn, rowToClient, type ClientRecord } from "@/lib/clients";
 
 export async function GET() {
-  const auth = await requirePermission("Client Portal & Profiles", "view");
-  if (auth instanceof NextResponse) return auth;
+  // A client-portal user may always see their OWN record without needing the
+  // module permission; staff need "Client Portal & Profiles" view.
+  const session = await getServerSession();
+  if (!session) {
+    return NextResponse.json({ error: "Authentication required." }, { status: 401 });
+  }
+  const isClient = session.role === "Client Portal" || session.role === "Client";
+  if (!isClient) {
+    const auth = await requirePermission("Client Portal & Profiles", "view");
+    if (auth instanceof NextResponse) return auth;
+  }
+
   try {
     const supabase = getSupabaseAdminClient();
     const { data, error } = await supabase
@@ -17,9 +28,15 @@ export async function GET() {
       return NextResponse.json({ error: error.message }, { status: 500 });
     }
 
-    return NextResponse.json({
-      clients: (data ?? []).map((r) => rowToClient(r as Record<string, unknown>)),
-    });
+    let clients = (data ?? []).map((r) => rowToClient(r as Record<string, unknown>));
+    // Scope: a client only ever receives their own record (prevents leaking the
+    // full directory to a portal login).
+    if (isClient) {
+      const email = session.email.toLowerCase();
+      clients = clients.filter((c) => c.email.toLowerCase() === email);
+    }
+
+    return NextResponse.json({ clients });
   } catch (err) {
     const msg = err instanceof Error ? err.message : "Failed to fetch clients";
     return NextResponse.json({ error: msg }, { status: 500 });
