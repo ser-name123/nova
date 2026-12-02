@@ -548,9 +548,9 @@ export default function ProposalsPage() {
     const items = (p.items?.length ? p.items : [{ desc: p.title, qty: 1, rate: p.valueNum }]).map(
       (it) => ({ desc: it.desc, qty: it.qty, rate: it.rate, recurring: false })
     );
-    const validUntil = new Date(Date.now() + (p.validity || 30) * 86400000)
-      .toISOString()
-      .slice(0, 10);
+    const validDate = new Date();
+    validDate.setDate(validDate.getDate() + (p.validity || 30));
+    const validUntil = validDate.toISOString().slice(0, 10);
     const res = await fetch("/api/quotations", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
