@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import {
   ArrowRight,
   ArrowRightLeft,
+  Bold,
   FileCheck,
   Building2,
   Check,
@@ -14,10 +15,13 @@ import {
   Eye,
   FileText,
   History,
+  Italic,
   LayoutGrid,
   LayoutTemplate,
   List,
+  ListOrdered,
   Pencil,
+  Underline,
   Plus,
   Search,
   Send,
@@ -60,6 +64,8 @@ type ProposalTemplate = {
   deliverables: string[];
   items: ProposalLineItem[];
   isCustom?: boolean;
+  /** Exact stored JSON string — used to delete the row by value match. */
+  _raw?: string;
 };
 
 const TEMPLATES: ProposalTemplate[] = [
@@ -134,6 +140,167 @@ function calcTotals(items: ProposalLineItem[], discountPct: number, taxPct: numb
   return { subtotal, discount, tax, total: taxable + tax };
 }
 
+/** True when the string already contains markup we should render as HTML. */
+function looksLikeHtml(s: string): boolean {
+  return /<\/?(p|br|ul|ol|li|b|strong|i|em|u|h[1-6]|span|div|a)\b/i.test(s);
+}
+
+/**
+ * Sanitize a terms/notes string into safe display HTML.
+ * - Plain text is escaped and newlines become <br>.
+ * - HTML keeps only a safe subset of tags/attributes; scripts, event handlers
+ *   and javascript: URLs are stripped.
+ */
+function sanitizeTermsHtml(input: string): string {
+  const raw = input ?? "";
+  if (!looksLikeHtml(raw)) {
+    const esc = raw
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;");
+    return esc.replace(/\r?\n/g, "<br />");
+  }
+  let html = raw
+    // drop script/style blocks entirely
+    .replace(/<\/?(script|style|iframe|object|embed)[^>]*>/gi, "")
+    // drop inline event handlers (onclick=...)
+    .replace(/\son\w+\s*=\s*"[^"]*"/gi, "")
+    .replace(/\son\w+\s*=\s*'[^']*'/gi, "")
+    .replace(/\son\w+\s*=\s*[^\s>]+/gi, "")
+    // neutralise javascript: URLs
+    .replace(/(href|src)\s*=\s*("|')\s*javascript:[^"']*\2/gi, '$1="#"');
+  // allow only a safe tag whitelist
+  const ALLOWED = new Set([
+    "p", "br", "ul", "ol", "li", "b", "strong", "i", "em", "u",
+    "h3", "h4", "h5", "h6", "span", "div", "a",
+  ]);
+  html = html.replace(/<\/?([a-z0-9]+)([^>]*)>/gi, (m, tag: string, attrs: string) => {
+    const name = tag.toLowerCase();
+    if (!ALLOWED.has(name)) return "";
+    if (name === "a") {
+      const href = /href\s*=\s*("([^"]*)"|'([^']*)')/i.exec(attrs);
+      const url = href ? (href[2] ?? href[3] ?? "#") : "#";
+      return m.startsWith("</")
+        ? "</a>"
+        : `<a href="${url}" target="_blank" rel="noopener noreferrer">`;
+    }
+    return m.startsWith("</") ? `</${name}>` : `<${name}>`;
+  });
+  return html;
+}
+
+/** Flatten terms HTML to readable plain text for the (text-only) PDF note. */
+function termsToPlain(input: string): string {
+  const raw = input ?? "";
+  if (!looksLikeHtml(raw)) return raw;
+  return raw
+    .replace(/<\/(p|div|h[1-6]|ul|ol)>/gi, "\n")
+    .replace(/<br\s*\/?>/gi, "\n")
+    .replace(/<li[^>]*>/gi, "• ")
+    .replace(/<\/li>/gi, "\n")
+    .replace(/<[^>]+>/g, "")
+    .replace(/&nbsp;/gi, " ")
+    .replace(/&amp;/gi, "&")
+    .replace(/&lt;/gi, "<")
+    .replace(/&gt;/gi, ">")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+}
+
+/**
+ * Lightweight rich-text editor for Payment & Legal Terms.
+ * Produces clean HTML, with a plain-text / raw-HTML toggle for power users.
+ */
+function RichTermsEditor({
+  value,
+  onChange,
+}: {
+  value: string;
+  onChange: (html: string) => void;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [rawMode, setRawMode] = useState(false);
+
+  // Keep the contentEditable DOM in sync when the value changes externally
+  // (presets, template/lead load, edit open) without clobbering the caret
+  // during normal typing.
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || rawMode) return;
+    const next = sanitizeTermsHtml(value);
+    if (el.innerHTML !== next) el.innerHTML = next;
+  }, [value, rawMode]);
+
+  function exec(cmd: string) {
+    const el = ref.current;
+    if (!el) return;
+    el.focus();
+    document.execCommand(cmd, false);
+    onChange(el.innerHTML);
+  }
+
+  const btn =
+    "inline-flex h-7 w-7 items-center justify-center rounded-md border border-surface-border bg-background text-muted hover:border-brand-primary hover:text-brand-primary";
+
+  return (
+    <div className="rounded-xl border border-surface-border bg-background">
+      <div className="flex flex-wrap items-center gap-1 border-b border-surface-border px-2 py-1.5">
+        <button type="button" title="Bold" className={btn} onClick={() => exec("bold")}>
+          <Bold className="h-3.5 w-3.5" />
+        </button>
+        <button type="button" title="Italic" className={btn} onClick={() => exec("italic")}>
+          <Italic className="h-3.5 w-3.5" />
+        </button>
+        <button type="button" title="Underline" className={btn} onClick={() => exec("underline")}>
+          <Underline className="h-3.5 w-3.5" />
+        </button>
+        <span className="mx-1 h-4 w-px bg-surface-border" />
+        <button
+          type="button"
+          title="Bullet list"
+          className={btn}
+          onClick={() => exec("insertUnorderedList")}
+        >
+          <List className="h-3.5 w-3.5" />
+        </button>
+        <button
+          type="button"
+          title="Numbered list"
+          className={btn}
+          onClick={() => exec("insertOrderedList")}
+        >
+          <ListOrdered className="h-3.5 w-3.5" />
+        </button>
+        <button
+          type="button"
+          onClick={() => setRawMode((v) => !v)}
+          className="ml-auto rounded-md border border-surface-border bg-background px-2 py-0.5 text-[10px] font-medium text-muted hover:border-brand-primary hover:text-brand-primary"
+        >
+          {rawMode ? "Visual editor" : "Edit HTML"}
+        </button>
+      </div>
+      {rawMode ? (
+        <textarea
+          rows={6}
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+          placeholder="<ul><li>50% advance on approval</li><li>50% on delivery</li></ul>"
+          className="w-full rounded-b-xl bg-background px-3 py-2 font-mono text-[11px] focus:outline-none"
+        />
+      ) : (
+        <div
+          ref={ref}
+          contentEditable
+          suppressContentEditableWarning
+          onInput={(e) => onChange((e.target as HTMLDivElement).innerHTML)}
+          data-placeholder="Type payment & legal terms… use the toolbar for bullets and bold."
+          className="prose-terms min-h-[88px] w-full rounded-b-xl px-3 py-2 text-xs leading-relaxed focus:outline-none empty:before:text-muted empty:before:content-[attr(data-placeholder)] [&_li]:ml-4 [&_li]:list-disc [&_ol_li]:list-decimal [&_ul]:my-1 [&_ol]:my-1"
+        />
+      )}
+    </div>
+  );
+}
+
 export default function ProposalsPage() {
   const router = useRouter();
   const { can } = usePermissions();
@@ -179,7 +346,7 @@ export default function ProposalsPage() {
   const [validity, setValidity] = useState(30);
   const [timelineWeeks, setTimelineWeeks] = useState(4);
   const [terms, setTerms] = useState(
-    "50% advance on approval, 50% on milestone delivery. Prices exclude third-party ad spend & GST as applicable."
+    "<ul><li><strong>50%</strong> advance on approval, <strong>50%</strong> on milestone delivery.</li><li>Prices exclude third-party ad spend &amp; applicable taxes.</li></ul>"
   );
   const [saving, setSaving] = useState(false);
   const [saveTplName, setSaveTplName] = useState("");
@@ -211,7 +378,7 @@ export default function ProposalsPage() {
         for (const s of rawTpls) {
           try {
             const obj = JSON.parse(s) as ProposalTemplate;
-            if (obj?.name) parsed.push({ ...obj, isCustom: true });
+            if (obj?.name) parsed.push({ ...obj, isCustom: true, _raw: String(s) });
           } catch {}
         }
         setCustomTemplates(parsed);
@@ -306,20 +473,51 @@ export default function ProposalsPage() {
       items: items.filter((it) => it.desc.trim() !== ""),
       isCustom: true,
     };
+    const rawValue = JSON.stringify(tpl);
     const res = await fetch("/api/custom-options", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         field_key: "proposal_template",
-        value: JSON.stringify(tpl),
+        value: rawValue,
       }),
     }).catch(() => null);
     if (res && res.ok) {
-      setCustomTemplates((prev) => [...prev.filter((x) => x.name !== tName), tpl]);
+      setCustomTemplates((prev) => [
+        ...prev.filter((x) => x.name !== tName),
+        { ...tpl, _raw: rawValue },
+      ]);
       setTemplate(tName);
       setSaveTplName("");
       setSavingTplOpen(false);
       notify(`Template "${tName}" saved to database!`);
+    }
+  }
+
+  async function deleteTemplate(tpl: ProposalTemplate) {
+    if (!tpl.isCustom) return;
+    if (!confirm(`Delete saved template "${tpl.name}"? This cannot be undone.`)) return;
+    // Prefer the exact stored string; fall back to re-stringifying without runtime-only fields.
+    const value =
+      tpl._raw ??
+      JSON.stringify({
+        name: tpl.name,
+        desc: tpl.desc,
+        summary: tpl.summary,
+        deliverables: tpl.deliverables,
+        items: tpl.items,
+        isCustom: true,
+      });
+    const qs = new URLSearchParams({ field_key: "proposal_template", value });
+    const res = await fetch(`/api/custom-options?${qs.toString()}`, {
+      method: "DELETE",
+    }).catch(() => null);
+    if (res && res.ok) {
+      setCustomTemplates((prev) => prev.filter((x) => x.name !== tpl.name));
+      if (template === tpl.name) setTemplate(TEMPLATES[0].name);
+      notify(`Template "${tpl.name}" deleted.`);
+    } else {
+      notify(`Could not delete "${tpl.name}". You may not have permission.`);
     }
   }
 
@@ -649,7 +847,10 @@ export default function ProposalsPage() {
         [`${taxLabelForCurrency(cur)} (${p.taxPct ?? 18}%)`, "", "", money(t.tax)],
         ["Total Payable", "", "", money(t.total)],
       ],
-      note: p.executiveSummary || p.terms || "50% advance, 50% on delivery.",
+      note:
+        p.executiveSummary ||
+        termsToPlain(p.terms || "") ||
+        "50% advance, 50% on delivery.",
     });
     notify(`Proposal ${p.id} PDF downloaded.`);
   }
@@ -1071,29 +1272,44 @@ export default function ProposalsPage() {
                       )}
                       <div className="grid gap-2 sm:grid-cols-2">
                         {allTemplates.map((t) => (
-                          <button
+                          <div
                             key={t.name}
-                            type="button"
-                            onClick={() => applyTemplate(t.name)}
-                            className={`rounded-xl border p-3 text-left transition-colors ${
+                            className={`group relative rounded-xl border transition-colors ${
                               template === t.name
                                 ? "border-brand-primary bg-brand-primary/10"
                                 : "border-surface-border bg-background/60 hover:border-brand-primary/40"
                             }`}
                           >
-                            <div className="flex items-center justify-between text-xs font-semibold">
-                              <span className="inline-flex items-center gap-1.5">
-                                <LayoutTemplate className="h-3.5 w-3.5 text-brand-primary" />
-                                {t.name}
-                              </span>
-                              {t.isCustom && (
-                                <span className="rounded bg-brand-green/15 px-1.5 py-0.5 text-[9px] text-brand-teal dark:text-brand-green">
-                                  Saved
+                            <button
+                              type="button"
+                              onClick={() => applyTemplate(t.name)}
+                              className="w-full rounded-xl p-3 text-left"
+                            >
+                              <div className="flex items-center justify-between gap-1 text-xs font-semibold">
+                                <span className="inline-flex min-w-0 items-center gap-1.5">
+                                  <LayoutTemplate className="h-3.5 w-3.5 shrink-0 text-brand-primary" />
+                                  <span className="truncate">{t.name}</span>
                                 </span>
-                              )}
-                            </div>
-                            <p className="mt-0.5 text-[11px] text-muted">{t.desc}</p>
-                          </button>
+                                {t.isCustom && (
+                                  <span className="shrink-0 rounded bg-brand-green/15 px-1.5 py-0.5 text-[9px] text-brand-teal dark:text-brand-green">
+                                    Saved
+                                  </span>
+                                )}
+                              </div>
+                              <p className="mt-0.5 pr-5 text-[11px] text-muted">{t.desc}</p>
+                            </button>
+                            {t.isCustom && (
+                              <button
+                                type="button"
+                                title={`Delete template "${t.name}"`}
+                                aria-label={`Delete template ${t.name}`}
+                                onClick={() => deleteTemplate(t)}
+                                className="absolute bottom-1.5 right-1.5 inline-flex h-6 w-6 items-center justify-center rounded-md text-muted opacity-70 transition hover:bg-red-500/10 hover:text-red-500 hover:opacity-100"
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                              </button>
+                            )}
+                          </div>
                         ))}
                       </div>
                     </div>
@@ -1472,9 +1688,18 @@ export default function ProposalsPage() {
                         </label>
                         <div className="flex flex-wrap gap-1">
                           {[
-                            { label: "50/50 Split", text: "50% advance on approval, 50% on final delivery." },
-                            { label: "40/30/30", text: "40% kickoff advance, 30% on staging, 30% on launch." },
-                            { label: "Monthly Retainer", text: "100% monthly advance billed on the 1st of every month." },
+                            {
+                              label: "50/50 Split",
+                              text: "<ul><li><strong>50%</strong> advance on approval</li><li><strong>50%</strong> on final delivery</li></ul>",
+                            },
+                            {
+                              label: "40/30/30",
+                              text: "<ul><li><strong>40%</strong> kickoff advance</li><li><strong>30%</strong> on staging</li><li><strong>30%</strong> on launch</li></ul>",
+                            },
+                            {
+                              label: "Monthly Retainer",
+                              text: "<p><strong>100% monthly advance</strong> billed on the 1st of every month.</p>",
+                            },
                           ].map((preset) => (
                             <button
                               key={preset.label}
@@ -1487,12 +1712,11 @@ export default function ProposalsPage() {
                           ))}
                         </div>
                       </div>
-                      <textarea
-                        rows={4}
-                        value={terms}
-                        onChange={(e) => setTerms(e.target.value)}
-                        className="w-full rounded-xl border border-surface-border bg-background px-3 py-2 text-xs focus:border-brand-primary focus:outline-none"
-                      />
+                      <RichTermsEditor value={terms} onChange={setTerms} />
+                      <p className="mt-1 text-[10px] text-muted">
+                        Formatting (bullets, bold, links) is saved as HTML and shown
+                        exactly like this in the proposal preview &amp; PDF.
+                      </p>
                     </div>
                   </div>
                 )}
@@ -1606,9 +1830,13 @@ export default function ProposalsPage() {
                     </div>
                   </div>
 
-                  <p className="border-t border-surface-border pt-2 text-[10px] text-muted">
-                    Valid for {validity} days · {terms}
-                  </p>
+                  <div className="border-t border-surface-border pt-2 text-[10px] text-muted">
+                    <span className="font-semibold">Valid for {validity} days.</span>
+                    <div
+                      className="mt-1 leading-relaxed [&_a]:text-brand-primary [&_a]:underline [&_li]:ml-4 [&_li]:list-disc [&_ol_li]:list-decimal [&_ol]:my-0.5 [&_ul]:my-0.5"
+                      dangerouslySetInnerHTML={{ __html: sanitizeTermsHtml(terms) }}
+                    />
+                  </div>
                 </div>
               </div>
             </div>
