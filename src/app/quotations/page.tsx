@@ -5,6 +5,7 @@ import {
   ArrowRight,
   ArrowRightLeft,
   Building2,
+  CalendarDays,
   CheckCircle2,
   Download,
   FileSpreadsheet,
@@ -124,6 +125,9 @@ export default function QuotationsPage() {
   const [view, setView] = useState<"card" | "list">("card");
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<"All" | QuoteStatus>("All");
+  const [dateField, setDateField] = useState<"createdAt" | "validUntil">("createdAt");
+  const [dateFrom, setDateFrom] = useState("");
+  const [dateTo, setDateTo] = useState("");
   const [toast, setToast] = useState<string | null>(null);
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -209,9 +213,14 @@ export default function QuotationsPage() {
         x.client.toLowerCase().includes(q) ||
         x.id.toLowerCase().includes(q) ||
         x.type.toLowerCase().includes(q);
-      return mS && mQ;
+      // Date-range filter (on either issue date or validity date)
+      const raw = dateField === "createdAt" ? x.createdAt : x.validUntil;
+      const d = raw ? raw.slice(0, 10) : "";
+      const mFrom = !dateFrom || (d && d >= dateFrom);
+      const mTo = !dateTo || (d && d <= dateTo);
+      return mS && mQ && mFrom && mTo;
     });
-  }, [quotes, search, statusFilter]);
+  }, [quotes, search, statusFilter, dateField, dateFrom, dateTo]);
 
   const stats = useMemo(() => {
     const totalInr = quotes.reduce(
@@ -585,6 +594,50 @@ export default function QuotationsPage() {
               <List className="h-3.5 w-3.5" />
               List
             </button>
+          </div>
+
+          {/* Date filter */}
+          <div className="inline-flex items-center gap-1.5 rounded-xl border border-surface-border bg-surface px-2 py-1 text-xs">
+            <CalendarDays className="h-3.5 w-3.5 text-muted" />
+            <select
+              value={dateField}
+              onChange={(e) => setDateField(e.target.value as "createdAt" | "validUntil")}
+              className="bg-transparent text-[11px] font-medium text-muted focus:outline-none"
+              title="Which date to filter on"
+            >
+              <option value="createdAt">Created</option>
+              <option value="validUntil">Valid until</option>
+            </select>
+            <input
+              type="date"
+              value={dateFrom}
+              max={dateTo || undefined}
+              onChange={(e) => setDateFrom(e.target.value)}
+              className="rounded-md border border-surface-border bg-background px-1.5 py-0.5 text-[11px] focus:border-brand-primary focus:outline-none"
+              title="From date"
+            />
+            <span className="text-muted">–</span>
+            <input
+              type="date"
+              value={dateTo}
+              min={dateFrom || undefined}
+              onChange={(e) => setDateTo(e.target.value)}
+              className="rounded-md border border-surface-border bg-background px-1.5 py-0.5 text-[11px] focus:border-brand-primary focus:outline-none"
+              title="To date"
+            />
+            {(dateFrom || dateTo) && (
+              <button
+                type="button"
+                onClick={() => {
+                  setDateFrom("");
+                  setDateTo("");
+                }}
+                title="Clear date filter"
+                className="rounded p-0.5 text-muted hover:text-foreground"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            )}
           </div>
         </div>
 

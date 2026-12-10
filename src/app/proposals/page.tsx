@@ -847,10 +847,18 @@ export default function ProposalsPage() {
         [`${taxLabelForCurrency(cur)} (${p.taxPct ?? 18}%)`, "", "", money(t.tax)],
         ["Total Payable", "", "", money(t.total)],
       ],
-      note:
-        p.executiveSummary ||
-        termsToPlain(p.terms || "") ||
-        "50% advance, 50% on delivery.",
+      sections: [
+        ...(p.executiveSummary
+          ? [{ heading: "Executive Summary", body: p.executiveSummary }]
+          : []),
+        {
+          heading: "Payment & Legal Terms",
+          body:
+            termsToPlain(p.terms || "") ||
+            "50% advance on approval, 50% on milestone delivery.",
+        },
+      ],
+      note: `Valid for ${p.validity ?? 30} days from the date of issue.`,
     });
     notify(`Proposal ${p.id} PDF downloaded.`);
   }

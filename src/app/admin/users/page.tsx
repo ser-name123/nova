@@ -129,6 +129,17 @@ export default function UserManagementPage() {
   }
 
   const roles = useMemo(() => ["All", ...Array.from(new Set(users.map((u) => u.role)))], [users]);
+
+  // Role dropdown options = the canonical ROLES plus any role already present on
+  // a user (e.g. "Client Portal") and the role currently being edited. Without
+  // this, editing a user whose role isn't in ROLES made the <select> fall back
+  // to showing the first option ("Super Admin") even though the real role differs.
+  const roleOptions = useMemo(() => {
+    const set = new Set<string>([...ROLES, ...availableRoles]);
+    users.forEach((u) => u.role && set.add(u.role));
+    if (role) set.add(role);
+    return Array.from(set);
+  }, [users, availableRoles, role]);
   const visible = useMemo(() => {
     const q = search.trim().toLowerCase();
     return users.filter((u) => {
@@ -655,7 +666,7 @@ export default function UserManagementPage() {
                       onChange={(e) => setRole(e.target.value)}
                       className="w-full rounded-xl border border-surface-border bg-background px-3 py-2 text-xs focus:border-brand-primary focus:outline-none"
                     >
-                      {ROLES.map((r) => (
+                      {roleOptions.map((r) => (
                         <option key={r}>{r}</option>
                       ))}
                     </select>

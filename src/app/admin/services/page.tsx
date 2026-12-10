@@ -39,7 +39,7 @@ export default function ServicesCatalogPage() {
   // Add sub-service form
   const [subName, setSubName] = useState("");
   const [subDesc, setSubDesc] = useState("");
-  const [subPrice, setSubPrice] = useState("10000");
+  const [subPrice, setSubPrice] = useState("");
   const [addingSub, setAddingSub] = useState(false);
 
   function notify(msg: string) {
@@ -214,7 +214,7 @@ export default function ServicesCatalogPage() {
       );
       setSubName("");
       setSubDesc("");
-      setSubPrice("10000");
+      setSubPrice("");
       notify(`Sub-service "${data.sub_service.name}" added under ${selectedService.name}.`);
     } finally {
       setAddingSub(false);

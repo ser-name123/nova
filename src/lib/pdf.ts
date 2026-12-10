@@ -22,6 +22,11 @@ export type PdfSpec = {
   alignRight?: number[];
   /** Right-aligned "Label  value" pairs under the table. */
   totals?: [string, string][];
+  /**
+   * Free-text sections rendered after the totals (e.g. Payment & Legal Terms).
+   * Each body is word-wrapped; blank lines and "- "/"• " bullets are honoured.
+   */
+  sections?: { heading: string; body: string }[];
   /** Footer note. */
   note?: string;
 };
@@ -155,6 +160,55 @@ export function buildPdf(spec: PdfSpec): Uint8Array {
       text(boxX, y, bold ? 11 : 10, bold, k, bold ? DARK : MUTED);
       text(PAGE_W - MARGIN, y, bold ? 11 : 10, bold, v, bold ? BRAND : DARK, "right");
       y += 18;
+    }
+  }
+
+  // ---- Free-text sections (e.g. Payment & Legal Terms) ----
+  if (spec.sections?.length) {
+    const usable = PAGE_W - MARGIN * 2;
+    const wrap = (str: string, size: number, indent: number): string[] => {
+      const maxW = usable - indent;
+      const words = str.split(/\s+/);
+      const lines: string[] = [];
+      let cur = "";
+      for (const w of words) {
+        const test = cur ? `${cur} ${w}` : w;
+        if (textWidth(test, size) > maxW && cur) {
+          lines.push(cur);
+          cur = w;
+        } else {
+          cur = test;
+        }
+      }
+      if (cur) lines.push(cur);
+      return lines.length ? lines : [""];
+    };
+
+    y += 6;
+    for (const sec of spec.sections) {
+      if (y > PAGE_H - 120) break; // keep within the single page / above footer
+      text(MARGIN, y, 11, true, sec.heading, DARK);
+      y += 16;
+      const paras = sec.body.split(/\r?\n/);
+      for (const para of paras) {
+        if (y > PAGE_H - 95) break;
+        const trimmed = para.trim();
+        if (!trimmed) {
+          y += 6;
+          continue;
+        }
+        const isBullet = /^[-•]\s+/.test(trimmed);
+        const content = isBullet ? trimmed.replace(/^[-•]\s+/, "") : trimmed;
+        const indent = isBullet ? 14 : 0;
+        const wrapped = wrap(content, 9.5, indent);
+        wrapped.forEach((ln, i) => {
+          if (y > PAGE_H - 95) return;
+          if (isBullet && i === 0) text(MARGIN, y, 9.5, false, "-", MUTED);
+          text(MARGIN + indent, y, 9.5, false, ln, DARK);
+          y += 14;
+        });
+      }
+      y += 8;
     }
   }
 

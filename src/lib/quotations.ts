@@ -24,6 +24,7 @@ export type QuoteRecord = {
   taxPct: number;
   discountPct: number;
   validUntil: string;
+  createdAt?: string;
   status: QuoteStatus;
   notes?: string;
 };
@@ -42,6 +43,7 @@ export function rowToQuote(r: Record<string, unknown>): QuoteRecord {
     taxPct: r.tax_pct !== undefined ? Number(r.tax_pct) : 18,
     discountPct: r.discount_pct !== undefined ? Number(r.discount_pct) : 0,
     validUntil: String(r.valid_until ?? ""),
+    createdAt: r.created_at ? String(r.created_at) : "",
     status: (String(r.status ?? "Draft") as QuoteStatus) || "Draft",
     notes: String(r.notes ?? ""),
   };
