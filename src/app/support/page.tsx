@@ -193,7 +193,7 @@ export default function SupportPage() {
 
       {/* Create modal */}
       {modalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 px-4 backdrop-blur-xs" onClick={() => setModalOpen(false)}>
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 px-4 backdrop-blur-xs">
           <form onSubmit={createTicket} onClick={(e) => e.stopPropagation()} className="w-full max-w-md space-y-4 rounded-2xl border border-surface-border bg-surface p-6 shadow-2xl">
             <div className="flex items-center justify-between">
               <h2 className="text-base font-bold">New Support Ticket</h2>
@@ -218,7 +218,7 @@ export default function SupportPage() {
 
       {/* Ticket drawer */}
       {detail && (
-        <div className="fixed inset-0 z-50 flex justify-end bg-black/50 backdrop-blur-xs" onClick={() => setDetail(null)}>
+        <div className="fixed inset-0 z-50 flex justify-end bg-black/50 backdrop-blur-xs">
           <div className="flex h-full w-full max-w-md flex-col border-l border-surface-border bg-surface shadow-2xl" onClick={(e) => e.stopPropagation()}>
             <div className="flex items-start justify-between border-b border-surface-border p-5">
               <div>

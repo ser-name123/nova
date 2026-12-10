@@ -1285,7 +1285,6 @@ export default function ClientsPage() {
       {modalOpen && (
         <div
           className="fixed inset-0 z-50 flex justify-end bg-black/60 backdrop-blur-xs"
-          onClick={() => setModalOpen(false)}
         >
           <form
             onSubmit={handleRegister}
@@ -2045,7 +2044,6 @@ export default function ClientsPage() {
       {detail && (
         <div
           className="fixed inset-0 z-50 flex justify-end bg-black/50 backdrop-blur-xs"
-          onClick={() => setDetail(null)}
         >
           <div
             className="h-full w-full max-w-md overflow-y-auto border-l border-surface-border bg-surface p-6 shadow-2xl"

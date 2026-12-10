@@ -1,6 +1,15 @@
 export type QuoteStatus = "Draft" | "Sent" | "Pending" | "Accepted" | "Rejected";
-export type QuoteLineItem = { desc: string; qty: number; rate: number; recurring: boolean };
+export type QuoteLineItem = { desc: string; qty: number; rate: number; recurring: boolean; cycle?: string };
 export type QuoteMilestone = { name: string; pct: number };
+
+/** Built-in billing cycles; the UI can add custom ones on top of these. */
+export const QUOTE_CYCLES = ["One-Time", "Monthly", "Quarterly", "Half-Yearly", "Yearly"];
+
+/** The cycle of a line item, falling back from the legacy `recurring` flag. */
+export function cycleOf(it: { recurring?: boolean; cycle?: string }): string {
+  if (it.cycle && it.cycle.trim()) return it.cycle;
+  return it.recurring ? "Monthly" : "One-Time";
+}
 
 export type QuoteRecord = {
   id: string;

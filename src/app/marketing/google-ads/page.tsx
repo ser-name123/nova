@@ -178,7 +178,7 @@ export default function GoogleAdsPage() {
       </div>
 
       {editing && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 px-4 backdrop-blur-xs" onClick={() => setEditing(null)}>
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 px-4 backdrop-blur-xs">
           <form onSubmit={submitBudget} onClick={(e) => e.stopPropagation()} className="w-full max-w-md space-y-4 rounded-2xl border border-surface-border bg-surface p-6 shadow-2xl">
             <div className="flex items-center justify-between">
               <h2 className="text-base font-bold">Edit Budget · {editing.id}</h2>

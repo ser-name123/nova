@@ -22,7 +22,8 @@ import {
 import { MiniSparkline } from "@/components/charts/MiniCharts";
 import { usePermissions } from "@/lib/permissions";
 import { downloadPdf } from "@/lib/pdf";
-import type { QuoteLineItem, QuoteMilestone, QuoteRecord, QuoteStatus } from "@/lib/quotations";
+import { QUOTE_CYCLES, cycleOf, type QuoteLineItem, type QuoteMilestone, type QuoteRecord, type QuoteStatus } from "@/lib/quotations";
+import { TAX_REGIONS, taxLabelForCurrency } from "@/lib/proposals";
 import type { ClientRecord } from "@/lib/clients";
 import type { ProposalRecord } from "@/lib/proposals";
 import type { ServiceRecord } from "@/lib/services";
@@ -89,17 +90,21 @@ function money(n: number, sym: string) {
 }
 
 function calc(items: QuoteLineItem[], discountPct: number, taxPct: number) {
-  const subtotal = items.reduce((s, it) => s + (Number(it.qty) || 0) * (Number(it.rate) || 0), 0);
-  const oneTime = items
-    .filter((i) => !i.recurring)
-    .reduce((s, it) => s + (Number(it.qty) || 0) * (Number(it.rate) || 0), 0);
-  const recurring = items
-    .filter((i) => i.recurring)
-    .reduce((s, it) => s + (Number(it.qty) || 0) * (Number(it.rate) || 0), 0);
+  const amt = (it: QuoteLineItem) => (Number(it.qty) || 0) * (Number(it.rate) || 0);
+  const subtotal = items.reduce((s, it) => s + amt(it), 0);
+  const oneTime = items.filter((i) => cycleOf(i) === "One-Time").reduce((s, it) => s + amt(it), 0);
+  const recurring = items.filter((i) => cycleOf(i) !== "One-Time").reduce((s, it) => s + amt(it), 0);
+  // Group recurring amounts by their billing cycle (Monthly / Quarterly / …).
+  const byCycle: Record<string, number> = {};
+  for (const it of items) {
+    const c = cycleOf(it);
+    if (c === "One-Time") continue;
+    byCycle[c] = (byCycle[c] ?? 0) + amt(it);
+  }
   const discount = (subtotal * (Number(discountPct) || 0)) / 100;
   const taxable = subtotal - discount;
   const tax = (taxable * (Number(taxPct) || 0)) / 100;
-  return { subtotal, oneTime, recurring, discount, tax, total: taxable + tax };
+  return { subtotal, oneTime, recurring, byCycle, discount, tax, total: taxable + tax };
 }
 
 export default function QuotationsPage() {
@@ -139,8 +144,28 @@ export default function QuotationsPage() {
   const [discountPct, setDiscountPct] = useState(0);
   const [validUntil, setValidUntil] = useState("2026-12-31");
   const [status, setStatus] = useState<QuoteStatus>("Draft");
-  const [notes, setNotes] = useState("GST @ 18% included. Payment due within 7 days of invoice.");
+  const [notes, setNotes] = useState("Taxes as applicable. Payment due within 7 days of invoice.");
   const [saving, setSaving] = useState(false);
+  // Billing cycles — built-ins plus any the user adds (dynamic).
+  const [cycleOptions, setCycleOptions] = useState<string[]>(QUOTE_CYCLES);
+  const [newCycle, setNewCycle] = useState("");
+
+  function addCycleOption() {
+    const c = newCycle.trim();
+    if (!c || cycleOptions.includes(c)) {
+      setNewCycle("");
+      return;
+    }
+    setCycleOptions((p) => [...p, c]);
+    setNewCycle("");
+  }
+
+  // Switching currency sets the country-wise tax rate (India GST 18, UAE VAT 5, …).
+  function changeCurrency(code: string) {
+    setCurrency(code);
+    const region = TAX_REGIONS.find((r) => r.currency === code);
+    if (region) setTaxPct(region.taxPct);
+  }
 
   function notify(msg: string) {
     setToast(msg);
@@ -287,7 +312,9 @@ export default function QuotationsPage() {
     setDiscountPct(0);
     setValidUntil("2026-12-31");
     setStatus("Draft");
-    setNotes("GST @ 18% included. Payment due within 7 days of invoice.");
+    setNotes("Taxes as applicable. Payment due within 7 days of invoice.");
+    setCycleOptions(QUOTE_CYCLES);
+    setNewCycle("");
     setWizardOpen(true);
   }
 
@@ -305,6 +332,10 @@ export default function QuotationsPage() {
     setValidUntil(q.validUntil);
     setStatus(q.status);
     setNotes(q.notes ?? "");
+    // Include any custom cycles saved on the quote's items in the dropdown.
+    const used = q.items.map((it) => cycleOf(it));
+    setCycleOptions(Array.from(new Set([...QUOTE_CYCLES, ...used])));
+    setNewCycle("");
     setWizardOpen(true);
   }
 
@@ -432,7 +463,7 @@ export default function QuotationsPage() {
     const t = calc(q.items, q.discountPct, q.taxPct);
     const sym = q.symbol === "₹" ? "Rs." : q.symbol;
     downloadPdf(`${q.id}-${q.client.replace(/\s+/g, "-")}`, {
-      docType: "GST Quotation",
+      docType: "Quotation",
       title: `${q.id} · ${q.client}`,
       subtitle: `${q.type} · Valid until ${q.validUntil} · Currency: ${q.currency}`,
       meta: [
@@ -442,14 +473,14 @@ export default function QuotationsPage() {
           "Milestones",
           q.milestones.map((m) => `${m.name} (${m.pct}%)`).join(" · ") || "100% Upfront",
         ],
-        ["Tax", `GST ${q.taxPct}%`],
+        ["Tax", `${taxLabelForCurrency(q.currency)} ${q.taxPct}%`],
       ],
       columns: ["Item / Deliverable", "Billing", "Qty", "Rate", "Amount"],
       alignRight: [2, 3, 4],
       rows: [
         ...q.items.map((it) => [
           it.desc,
-          it.recurring ? "Monthly" : "One-Time",
+          cycleOf(it),
           String(it.qty),
           `${sym}${it.rate.toLocaleString("en-IN")}`,
           `${sym}${(it.qty * it.rate).toLocaleString("en-IN")}`,
@@ -457,7 +488,7 @@ export default function QuotationsPage() {
         ...(t.discount > 0
           ? [["Discount", "", "", "", `-${sym}${Math.round(t.discount).toLocaleString("en-IN")}`]]
           : []),
-        [`GST (${q.taxPct}%)`, "", "", "", `${sym}${Math.round(t.tax).toLocaleString("en-IN")}`],
+        [`${taxLabelForCurrency(q.currency)} (${q.taxPct}%)`, "", "", "", `${sym}${Math.round(t.tax).toLocaleString("en-IN")}`],
         ["Grand Total", "", "", "", `${sym}${Math.round(t.total).toLocaleString("en-IN")}`],
       ],
       note:
@@ -482,9 +513,9 @@ export default function QuotationsPage() {
           <span className="text-xs font-semibold tracking-wider text-brand-teal uppercase dark:text-brand-green">
             Module 01 · Quotations &amp; Estimates
           </span>
-          <h1 className="mt-1 text-2xl font-bold">GST &amp; Multi-Currency Quotations</h1>
+          <h1 className="mt-1 text-2xl font-bold">Multi-Currency Quotations</h1>
           <p className="text-sm text-muted">
-            Database-backed split-screen GST quotation builder with recurring vs one-time split, payment milestones &amp; 1-click project conversion.
+            Database-backed split-screen quotation builder with recurring vs one-time split, payment milestones &amp; 1-click project conversion.
           </p>
         </div>
         {perm.create && (
@@ -587,7 +618,7 @@ export default function QuotationsPage() {
           <FileSpreadsheet className="mx-auto h-8 w-8 text-brand-primary/60" />
           <p className="mt-3 text-sm font-semibold text-foreground">No quotations yet</p>
           <p className="mt-1 text-xs text-muted">
-            Generate your first multi-currency GST quotation with milestones &amp; PDF export.
+            Generate your first multi-currency quotation with milestones &amp; PDF export.
           </p>
           {perm.create && (
             <button
@@ -765,7 +796,6 @@ export default function QuotationsPage() {
       {wizardOpen && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-xs"
-          onClick={() => setWizardOpen(false)}
         >
           <div
             onClick={(e) => e.stopPropagation()}
@@ -775,10 +805,10 @@ export default function QuotationsPage() {
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-surface-border px-6 py-4">
               <div>
                 <span className="inline-flex items-center gap-1 text-[10px] font-semibold tracking-wider text-brand-teal uppercase dark:text-brand-green">
-                  <Sparkles className="h-3 w-3" /> Advance GST Quotation Builder
+                  <Sparkles className="h-3 w-3" /> Advance Quotation Builder
                 </span>
                 <h2 className="text-base font-bold">
-                  {editingId ? `Edit Quotation · ${editingId}` : "Generate GST Quotation"}
+                  {editingId ? `Edit Quotation · ${editingId}` : "Generate Quotation"}
                 </h2>
               </div>
 
@@ -887,7 +917,7 @@ export default function QuotationsPage() {
                         <label className="mb-1 block text-xs font-medium text-muted">Currency</label>
                         <select
                           value={currency}
-                          onChange={(e) => setCurrency(e.target.value)}
+                          onChange={(e) => changeCurrency(e.target.value)}
                           className="w-full rounded-xl border border-surface-border bg-background px-2.5 py-2 text-xs focus:border-brand-primary focus:outline-none"
                         >
                           {CURRENCIES.map((c) => (
@@ -935,7 +965,7 @@ export default function QuotationsPage() {
                                 }
                                 className="rounded-lg border border-surface-border bg-surface px-2.5 py-1 text-[11px] font-medium text-foreground hover:border-brand-primary hover:text-brand-primary"
                               >
-                                + {s.name} ({money(s.base_price, cur.symbol)})
+                                + {s.name}
                               </button>
                             ))}
                         </div>
@@ -952,12 +982,38 @@ export default function QuotationsPage() {
                           onClick={() =>
                             setItems((p) => [
                               ...p,
-                              { desc: "", qty: 1, rate: 0, recurring: false },
+                              { desc: "", qty: 1, rate: 0, recurring: false, cycle: "One-Time" },
                             ])
                           }
                           className="text-xs font-semibold text-brand-primary hover:underline"
                         >
                           + Add Row
+                        </button>
+                      </div>
+                      {/* Dynamic billing cycle adder */}
+                      <div className="flex items-center gap-1.5">
+                        <span className="text-[10px] text-muted">Billing cycles:</span>
+                        <span className="text-[10px] font-medium text-foreground">
+                          {cycleOptions.join(" · ")}
+                        </span>
+                        <input
+                          value={newCycle}
+                          onChange={(e) => setNewCycle(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter") {
+                              e.preventDefault();
+                              addCycleOption();
+                            }
+                          }}
+                          placeholder="Add cycle…"
+                          className="ml-auto w-28 rounded-lg border border-surface-border bg-background px-2 py-1 text-[10px] focus:border-brand-primary focus:outline-none"
+                        />
+                        <button
+                          type="button"
+                          onClick={addCycleOption}
+                          className="rounded-lg border border-surface-border px-2 py-1 text-[10px] font-semibold text-brand-primary hover:bg-brand-primary/5"
+                        >
+                          + Add
                         </button>
                       </div>
                       <div className="space-y-2">
@@ -1005,23 +1061,25 @@ export default function QuotationsPage() {
                               }
                               className="col-span-2 rounded-xl border border-surface-border bg-background px-2.5 py-2 text-xs focus:border-brand-primary focus:outline-none"
                             />
-                            <button
-                              type="button"
-                              onClick={() =>
+                            <select
+                              value={cycleOf(it)}
+                              onChange={(e) =>
                                 setItems((p) =>
                                   p.map((x, i) =>
-                                    i === idx ? { ...x, recurring: !x.recurring } : x
+                                    i === idx
+                                      ? { ...x, cycle: e.target.value, recurring: e.target.value !== "One-Time" }
+                                      : x
                                   )
                                 )
                               }
-                              className={`col-span-2 rounded-lg py-1.5 text-[10px] font-semibold ${
-                                it.recurring
-                                  ? "bg-brand-primary/15 text-brand-primary"
-                                  : "border border-surface-border bg-background text-muted"
-                              }`}
+                              className="col-span-2 rounded-lg border border-surface-border bg-background px-1.5 py-1.5 text-[10px] font-semibold focus:border-brand-primary focus:outline-none"
                             >
-                              {it.recurring ? "Monthly" : "One-Time"}
-                            </button>
+                              {cycleOptions.map((c) => (
+                                <option key={c} value={c}>
+                                  {c}
+                                </option>
+                              ))}
+                            </select>
                             <button
                               type="button"
                               onClick={() =>
@@ -1054,7 +1112,7 @@ export default function QuotationsPage() {
                       </div>
                       <div>
                         <label className="mb-1 block text-xs font-medium text-muted">
-                          GST / Tax (%)
+                          {taxLabelForCurrency(currency)} (%)
                         </label>
                         <input
                           type="number"
@@ -1162,7 +1220,7 @@ export default function QuotationsPage() {
                       </select>
                     </div>
                     <div className="rounded-xl border border-surface-border bg-background/60 p-4 text-xs text-muted">
-                      Review the live GST quotation preview on the right. Once ready, save as Draft or Send directly to the client.
+                      Review the live quotation preview on the right. Once ready, save as Draft or Send directly to the client.
                     </div>
                   </div>
                 )}
@@ -1175,7 +1233,7 @@ export default function QuotationsPage() {
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0 flex-1 space-y-1">
                       <span className="text-[10px] font-bold tracking-wider text-brand-primary uppercase">
-                        NOVA TECH · GST QUOTATION
+                        NOVA TECH · QUOTATION
                       </span>
                       <div className="flex items-center gap-1.5 text-sm font-bold text-foreground">
                         <Building2 className="h-3.5 w-3.5 shrink-0 text-brand-primary" />
@@ -1205,7 +1263,7 @@ export default function QuotationsPage() {
                         .map((it, i) => (
                           <div key={i} className="flex justify-between gap-2">
                             <span className="truncate text-muted">
-                              {it.desc} ({it.recurring ? "Mo" : "1x"}) × {it.qty}
+                              {it.desc} ({cycleOf(it) === "One-Time" ? "1x" : cycleOf(it)}) × {it.qty}
                             </span>
                             <span className="shrink-0 font-semibold tabular-nums">
                               {money(it.qty * it.rate, cur.symbol)}
@@ -1221,12 +1279,12 @@ export default function QuotationsPage() {
                           <span>{money(liveTotals.oneTime, cur.symbol)}</span>
                         </div>
                       )}
-                      {liveTotals.recurring > 0 && (
-                        <div className="flex justify-between text-[11px] text-muted">
-                          <span>Monthly Recurring</span>
-                          <span>{money(liveTotals.recurring, cur.symbol)}/mo</span>
+                      {Object.entries(liveTotals.byCycle).map(([c, amt]) => (
+                        <div key={c} className="flex justify-between text-[11px] text-muted">
+                          <span>{c} Recurring</span>
+                          <span>{money(amt, cur.symbol)}</span>
                         </div>
-                      )}
+                      ))}
                       <div className="flex justify-between text-muted">
                         <span>Subtotal</span>
                         <span>{money(liveTotals.subtotal, cur.symbol)}</span>
@@ -1238,7 +1296,7 @@ export default function QuotationsPage() {
                         </div>
                       )}
                       <div className="flex justify-between text-muted">
-                        <span>GST ({taxPct}%)</span>
+                        <span>{taxLabelForCurrency(currency)} ({taxPct}%)</span>
                         <span>{money(liveTotals.tax, cur.symbol)}</span>
                       </div>
                       <div className="flex justify-between pt-1 text-sm font-bold text-foreground">

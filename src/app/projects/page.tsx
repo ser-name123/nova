@@ -367,7 +367,7 @@ export default function ProjectsPage() {
 
       {/* ---------- Project Setup Wizard ---------- */}
       {wizardOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 px-4 py-6 backdrop-blur-xs" onClick={() => setWizardOpen(false)}>
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 px-4 py-6 backdrop-blur-xs">
           <div onClick={(e) => e.stopPropagation()} className="flex max-h-full w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-surface-border bg-surface shadow-2xl">
             <div className="border-b border-surface-border p-5">
               <div className="flex items-center justify-between">

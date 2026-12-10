@@ -571,7 +571,6 @@ export default function UserManagementPage() {
       {modalOpen && (
         <div
           className="fixed inset-0 z-50 flex items-end justify-end bg-black/55 backdrop-blur-xs sm:items-stretch"
-          onClick={() => setModalOpen(false)}
         >
           <form
             onSubmit={handleSubmit}

@@ -1087,7 +1087,6 @@ export default function CrmPage() {
       {modalOpen && (
         <div
           className="fixed inset-0 z-50 flex items-end justify-end bg-black/55 backdrop-blur-xs sm:items-stretch"
-          onClick={() => setModalOpen(false)}
         >
           <form
             onSubmit={handleAddLead}
@@ -2086,7 +2085,7 @@ export default function CrmPage() {
 
       {/* LEAD DETAIL DRAWER */}
       {detail && (
-        <div className="fixed inset-0 z-50 flex justify-end bg-black/50 backdrop-blur-xs" onClick={() => setDetail(null)}>
+        <div className="fixed inset-0 z-50 flex justify-end bg-black/50 backdrop-blur-xs">
           <div className="h-full w-full max-w-lg overflow-y-auto border-l border-surface-border bg-surface p-6 shadow-2xl" onClick={(e) => e.stopPropagation()}>
             <div className="flex items-start justify-between gap-3">
               <div>

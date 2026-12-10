@@ -987,7 +987,6 @@ export default function ProposalsPage() {
       {wizardOpen && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-xs"
-          onClick={() => setWizardOpen(false)}
         >
           <div
             onClick={(e) => e.stopPropagation()}
@@ -1665,7 +1664,6 @@ export default function ProposalsPage() {
       {detail && (
         <div
           className="fixed inset-0 z-50 flex justify-end bg-black/50 backdrop-blur-xs"
-          onClick={() => setDetail(null)}
         >
           <div
             className="h-full w-full max-w-md overflow-y-auto border-l border-surface-border bg-surface p-6 shadow-2xl space-y-5"
