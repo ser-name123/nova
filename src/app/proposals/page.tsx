@@ -28,7 +28,14 @@ import {
 import { MiniSparkline } from "@/components/charts/MiniCharts";
 import { usePermissions } from "@/lib/permissions";
 import { downloadPdf } from "@/lib/pdf";
-import type { ProposalLineItem, ProposalRecord, ProposalStatus } from "@/lib/proposals";
+import {
+  TAX_REGIONS,
+  taxLabelForCurrency,
+  currencySymbol,
+  type ProposalLineItem,
+  type ProposalRecord,
+  type ProposalStatus,
+} from "@/lib/proposals";
 import type { ClientRecord } from "@/lib/clients";
 import type { LeadRecord } from "@/lib/crm-leads";
 import type { ServiceRecord } from "@/lib/services";
@@ -43,10 +50,8 @@ const statusTone: Record<ProposalStatus, string> = {
   Rejected: "bg-rose-500/10 text-rose-500",
 };
 
-const fmt = (n: number, curr = "INR") => {
-  const sym = curr === "USD" ? "$" : curr === "GBP" ? "£" : curr === "AED" ? "AED " : "₹";
-  return `${sym}${Math.round(n).toLocaleString("en-IN")}`;
-};
+const fmt = (n: number, curr = "INR") =>
+  `${currencySymbol(curr)}${Math.round(n).toLocaleString("en-IN")}`;
 
 type ProposalTemplate = {
   name: string;
@@ -162,7 +167,7 @@ export default function ProposalsPage() {
   const [client, setClient] = useState("");
   const [leadId, setLeadId] = useState("");
   const [preparedBy, setPreparedBy] = useState("NOVA TECH");
-  const [currency, setCurrency] = useState<"INR" | "USD" | "AED" | "GBP">("INR");
+  const [currency, setCurrency] = useState<"INR" | "USD" | "AED" | "GBP" | "CAD">("INR");
   const [version, setVersion] = useState("v1.0");
   const [status, setStatus] = useState<ProposalStatus>("Draft");
   const [executiveSummary, setExecutiveSummary] = useState(TEMPLATES[0].summary);
@@ -325,11 +330,17 @@ export default function ProposalsPage() {
     setClient(l.company);
     if (!title.trim()) setTitle(`${l.service} Proposal`);
     if (l.notes) setExecutiveSummary(l.notes);
-    if (l.currency === "USD" || l.currency === "AED" || l.currency === "GBP" || l.currency === "INR") {
-      setCurrency(l.currency);
-    }
+    // Country-wise tax region: prefer the lead's country, else its currency, else India.
+    const region =
+      TAX_REGIONS.find((r) => r.country.toLowerCase() === String(l.country ?? "").toLowerCase()) ??
+      TAX_REGIONS.find((r) => r.currency === l.currency) ??
+      TAX_REGIONS[0];
+    setCurrency(region.currency);
+    setTaxPct(region.taxPct);
+
+    // Build the itemised breakdown from the lead's services.
+    const matched: ProposalLineItem[] = [];
     if (l.servicesMulti && l.servicesMulti.length > 0 && servicesCatalog.length > 0) {
-      const matched: ProposalLineItem[] = [];
       for (const sName of l.servicesMulti) {
         const main = servicesCatalog.find((s) => s.name === sName);
         if (main) {
@@ -341,7 +352,30 @@ export default function ProposalsPage() {
           }
         }
       }
-      if (matched.length > 0) setItems(matched);
+    }
+
+    // Preserve the lead's AGREED deal value EXACTLY — the amount must not change
+    // on convert. Keep the breakdown and add one reconciling line so the pre-tax
+    // subtotal equals the agreed value; tax is then added on top per region.
+    const leadValue = Number(l.valueNum) || 0;
+    const subtotal = matched.reduce((s, it) => s + it.qty * it.rate, 0);
+    if (leadValue > 0 && matched.length > 0) {
+      const diff = Math.round(leadValue - subtotal);
+      const final = [...matched];
+      if (Math.abs(diff) >= 1) {
+        final.push({
+          desc: diff < 0 ? "Bundle / Package Discount" : "Agreed Scope Premium",
+          qty: 1,
+          rate: diff,
+        });
+      }
+      setItems(final);
+      setDiscountPct(0);
+    } else if (leadValue > 0) {
+      setItems([{ desc: `${l.service || l.company} — Agreed Project Scope`, qty: 1, rate: leadValue }]);
+      setDiscountPct(0);
+    } else if (matched.length > 0) {
+      setItems(matched);
     }
   }
 
@@ -405,7 +439,9 @@ export default function ProposalsPage() {
     const cleanClient = client.trim() || "Client Organization";
     const cleanTitle = title.trim() || `${template} Proposal`;
     const cleanItems = items.filter((it) => it.desc.trim() !== "");
-    const valueNum = Math.round(totals.total);
+    // Deal value = pre-tax net (subtotal − discount). Tax is shown on top and
+    // never inflates the agreed value, so it matches the CRM lead's value.
+    const valueNum = Math.round(totals.subtotal - totals.discount);
 
     setSaving(true);
     try {
@@ -430,6 +466,7 @@ export default function ProposalsPage() {
             deliverables,
             timelineWeeks,
             terms,
+            currency,
           }),
         });
         const data = await res.json();
@@ -468,6 +505,7 @@ export default function ProposalsPage() {
             deliverables,
             timelineWeeks,
             terms,
+            currency,
           }),
         });
         const data = await res.json();
@@ -585,6 +623,9 @@ export default function ProposalsPage() {
   function downloadProposalPdf(p: ProposalRecord) {
     const itemsList = p.items?.length ? p.items : [{ desc: p.title, qty: 1, rate: p.valueNum }];
     const t = calcTotals(itemsList, p.discountPct ?? 0, p.taxPct ?? 18);
+    const cur = p.currency ?? "INR";
+    const sym = currencySymbol(cur).trim() || "₹";
+    const money = (n: number) => `${sym}${Math.round(n).toLocaleString("en-IN")}`;
     downloadPdf(`${p.id}-${p.client.replace(/\s+/g, "-")}`, {
       docType: "Service Proposal",
       title: p.title,
@@ -601,12 +642,12 @@ export default function ProposalsPage() {
         ...itemsList.map((it) => [
           it.desc,
           String(it.qty),
-          `Rs.${it.rate.toLocaleString("en-IN")}`,
-          `Rs.${(it.qty * it.rate).toLocaleString("en-IN")}`,
+          money(it.rate),
+          money(it.qty * it.rate),
         ]),
-        ...(t.discount > 0 ? [["Discount", "", "", `-Rs.${Math.round(t.discount).toLocaleString("en-IN")}`]] : []),
-        [`GST (${p.taxPct ?? 18}%)`, "", "", `Rs.${Math.round(t.tax).toLocaleString("en-IN")}`],
-        ["Total Proposal Value", "", "", `Rs.${Math.round(t.total).toLocaleString("en-IN")}`],
+        ...(t.discount > 0 ? [["Discount", "", "", `-${money(t.discount)}`]] : []),
+        [`${taxLabelForCurrency(cur)} (${p.taxPct ?? 18}%)`, "", "", money(t.tax)],
+        ["Total Payable", "", "", money(t.total)],
       ],
       note: p.executiveSummary || p.terms || "50% advance, 50% on delivery.",
     });
@@ -775,7 +816,7 @@ export default function ProposalsPage() {
                 <p className="text-xs text-muted">
                   {p.client} · {p.template}
                 </p>
-                <p className="mt-3 text-xl font-bold tabular-nums">{fmt(p.valueNum)}</p>
+                <p className="mt-3 text-xl font-bold tabular-nums">{fmt(p.valueNum, p.currency)}</p>
                 <p className="mt-0.5 text-[11px] text-muted">
                   {p.timelineWeeks} wks · Valid {p.validity}d · {p.items?.length ?? 0} items
                 </p>
@@ -877,7 +918,7 @@ export default function ProposalsPage() {
                   <th className="px-4 py-3">Proposal</th>
                   <th className="px-4 py-3">Client</th>
                   <th className="px-4 py-3">Template</th>
-                  <th className="px-4 py-3">Value (incl. GST)</th>
+                  <th className="px-4 py-3">Deal Value (net)</th>
                   <th className="px-4 py-3">Status</th>
                   <th className="px-4 py-3 text-right">Actions</th>
                 </tr>
@@ -899,7 +940,7 @@ export default function ProposalsPage() {
                     </td>
                     <td className="px-4 py-3 text-muted">{p.client}</td>
                     <td className="px-4 py-3 text-muted">{p.template}</td>
-                    <td className="px-4 py-3 font-bold tabular-nums">{fmt(p.valueNum)}</td>
+                    <td className="px-4 py-3 font-bold tabular-nums">{fmt(p.valueNum, p.currency)}</td>
                     <td className="px-4 py-3">
                       <span className={`rounded-full px-2.5 py-0.5 text-[10px] font-semibold ${statusTone[p.status]}`}>
                         {p.status}
@@ -1124,13 +1165,14 @@ export default function ProposalsPage() {
                         <label className="mb-1 block text-xs font-medium text-muted">Currency</label>
                         <select
                           value={currency}
-                          onChange={(e) => setCurrency(e.target.value as "INR" | "USD" | "AED" | "GBP")}
+                          onChange={(e) => setCurrency(e.target.value as "INR" | "USD" | "AED" | "GBP" | "CAD")}
                           className="w-full rounded-xl border border-surface-border bg-background px-2.5 py-2 text-xs focus:border-brand-primary focus:outline-none"
                         >
                           <option value="INR">INR (₹)</option>
                           <option value="USD">USD ($)</option>
                           <option value="AED">AED</option>
                           <option value="GBP">GBP (£)</option>
+                          <option value="CAD">CAD (C$)</option>
                         </select>
                       </div>
                       <div>
@@ -1346,6 +1388,35 @@ export default function ProposalsPage() {
                       </div>
                     </div>
 
+                    {/* Country-wise tax structure — sets currency + tax rate + label */}
+                    <div className="pt-2">
+                      <label className="mb-1 block text-xs font-medium text-muted">
+                        Tax Region (country-wise)
+                      </label>
+                      <div className="flex flex-wrap gap-1.5">
+                        {TAX_REGIONS.map((r) => {
+                          const active = currency === r.currency;
+                          return (
+                            <button
+                              key={r.key}
+                              type="button"
+                              onClick={() => {
+                                setCurrency(r.currency);
+                                setTaxPct(r.taxPct);
+                              }}
+                              className={`rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition ${
+                                active
+                                  ? "border-brand-primary bg-brand-primary/10 text-brand-primary"
+                                  : "border-surface-border text-muted hover:border-brand-primary/40 hover:text-foreground"
+                              }`}
+                            >
+                              {r.country} · {r.taxLabel} {r.taxPct}%
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+
                     <div className="grid grid-cols-2 gap-3 pt-2">
                       <div>
                         <label className="mb-1 block text-xs font-medium text-muted">
@@ -1362,7 +1433,7 @@ export default function ProposalsPage() {
                       </div>
                       <div>
                         <label className="mb-1 block text-xs font-medium text-muted">
-                          GST / Tax (%)
+                          {taxLabelForCurrency(currency)} (%)
                         </label>
                         <input
                           type="number"
@@ -1526,7 +1597,7 @@ export default function ProposalsPage() {
                         </div>
                       )}
                       <div className="flex justify-between text-muted">
-                        <span>GST ({taxPct}%)</span>
+                        <span>{taxLabelForCurrency(currency)} ({taxPct}%)</span>
                         <span>{fmt(totals.tax, currency)}</span>
                       </div>
                       <div className="flex justify-between pt-1 text-sm font-bold text-foreground">
@@ -1620,8 +1691,8 @@ export default function ProposalsPage() {
             </div>
 
             <div className="rounded-xl border border-surface-border bg-background/60 p-4">
-              <p className="text-[11px] text-muted">Proposal Value (incl. GST)</p>
-              <p className="mt-1 text-2xl font-bold">{fmt(detail.valueNum)}</p>
+              <p className="text-[11px] text-muted">Deal Value (net, excl. tax)</p>
+              <p className="mt-1 text-2xl font-bold">{fmt(detail.valueNum, detail.currency)}</p>
               <span className={`mt-2 inline-block rounded-full px-2.5 py-0.5 text-[10px] font-semibold ${statusTone[detail.status]}`}>
                 {detail.status}
               </span>

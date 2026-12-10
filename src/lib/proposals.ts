@@ -1,5 +1,56 @@
 export type ProposalStatus = "Draft" | "Sent" | "Under Review" | "Approved" | "Rejected";
 
+/** Country-wise tax structure. The deal value is always pre-tax (net); tax is
+ *  added on top per the region. taxPct is stored; currency is stored so the
+ *  right symbol + tax label (GST/VAT/Sales Tax) show on saved proposals. */
+export type TaxRegion = {
+  key: string;
+  country: string;
+  currency: "INR" | "USD" | "AED" | "GBP" | "CAD";
+  symbol: string;
+  taxLabel: string;
+  taxPct: number;
+};
+
+export const TAX_REGIONS: TaxRegion[] = [
+  { key: "India", country: "India", currency: "INR", symbol: "₹", taxLabel: "GST", taxPct: 18 },
+  { key: "UAE", country: "UAE", currency: "AED", symbol: "AED ", taxLabel: "VAT", taxPct: 5 },
+  { key: "UK", country: "UK", currency: "GBP", symbol: "£", taxLabel: "VAT", taxPct: 20 },
+  { key: "USA", country: "USA", currency: "USD", symbol: "$", taxLabel: "Sales Tax", taxPct: 0 },
+  { key: "Canada", country: "Canada", currency: "CAD", symbol: "C$", taxLabel: "GST/HST", taxPct: 5 },
+];
+
+export function currencySymbol(currency: string): string {
+  return TAX_REGIONS.find((r) => r.currency === currency)?.symbol ?? "₹";
+}
+
+/** Tax label for a currency — GST (INR), VAT (AED/GBP), Sales Tax (USD), GST/HST (CAD). */
+export function taxLabelForCurrency(currency: string): string {
+  switch (currency) {
+    case "INR":
+      return "GST";
+    case "AED":
+    case "GBP":
+      return "VAT";
+    case "USD":
+      return "Sales Tax";
+    case "CAD":
+      return "GST/HST";
+    default:
+      return "Tax";
+  }
+}
+
+/** True when a Supabase error means proposals.currency doesn't exist yet. */
+export function isMissingCurrencyColumn(error: { code?: string; message?: string } | null): boolean {
+  if (!error) return false;
+  return (
+    error.code === "42703" ||
+    error.code === "PGRST204" ||
+    Boolean(error.message && error.message.toLowerCase().includes("currency"))
+  );
+}
+
 export type ProposalLineItem = {
   desc: string;
   qty: number;
@@ -25,6 +76,7 @@ export type ProposalRecord = {
   deliverables: string[];
   timelineWeeks: number;
   terms: string;
+  currency?: string;
   createdAt?: string;
 };
 
@@ -48,6 +100,7 @@ export function rowToProposal(r: Record<string, unknown>): ProposalRecord {
     deliverables: Array.isArray(r.deliverables) ? (r.deliverables as string[]) : [],
     timelineWeeks: r.timeline_weeks !== undefined ? Number(r.timeline_weeks) : 4,
     terms: String(r.terms ?? ""),
+    currency: r.currency ? String(r.currency) : "INR",
     createdAt: r.created_at ? String(r.created_at) : undefined,
   };
 }
@@ -72,5 +125,6 @@ export function proposalToRow(p: Partial<ProposalRecord>) {
   if (p.deliverables !== undefined) row.deliverables = p.deliverables;
   if (p.timelineWeeks !== undefined) row.timeline_weeks = p.timelineWeeks;
   if (p.terms !== undefined) row.terms = p.terms;
+  if (p.currency !== undefined) row.currency = p.currency;
   return row;
 }

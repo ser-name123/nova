@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { getSupabaseAdminClient } from "@/lib/rbac";
 import { requirePermission } from "@/lib/api-guard";
-import { proposalToRow, rowToProposal, type ProposalRecord } from "@/lib/proposals";
+import { isMissingCurrencyColumn, proposalToRow, rowToProposal, type ProposalRecord } from "@/lib/proposals";
 
 export async function PATCH(
   req: Request,
@@ -17,12 +17,22 @@ export async function PATCH(
     delete updates.id;
 
     const supabase = getSupabaseAdminClient();
-    const { data, error } = await supabase
+    let { data, error } = await supabase
       .from("proposals")
       .update(updates)
       .eq("id", id)
       .select("*")
       .single();
+
+    if (error && isMissingCurrencyColumn(error)) {
+      delete updates.currency;
+      ({ data, error } = await supabase
+        .from("proposals")
+        .update(updates)
+        .eq("id", id)
+        .select("*")
+        .single());
+    }
 
     if (error) {
       return NextResponse.json({ error: error.message }, { status: 400 });

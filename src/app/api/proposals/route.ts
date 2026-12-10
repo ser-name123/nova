@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { getSupabaseAdminClient } from "@/lib/rbac";
 import { requirePermission } from "@/lib/api-guard";
-import { proposalToRow, rowToProposal, type ProposalRecord } from "@/lib/proposals";
+import { isMissingCurrencyColumn, proposalToRow, rowToProposal, type ProposalRecord } from "@/lib/proposals";
 
 export async function GET() {
   const auth = await requirePermission("CRM & Sales", "view");
@@ -47,11 +47,17 @@ export async function POST(req: Request) {
       preparedBy: body.preparedBy || auth.name,
     });
 
-    const { data, error } = await supabase
+    let { data, error } = await supabase
       .from("proposals")
       .insert(row)
       .select("*")
       .single();
+
+    // Retry without currency if migration 011 isn't applied yet.
+    if (error && isMissingCurrencyColumn(error)) {
+      delete row.currency;
+      ({ data, error } = await supabase.from("proposals").insert(row).select("*").single());
+    }
 
     if (error) {
       return NextResponse.json({ error: error.message }, { status: 400 });
