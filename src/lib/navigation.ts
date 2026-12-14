@@ -10,12 +10,16 @@ export type NavItem = {
 
 export type NavGroup = {
   label: string;
+  title?: string;
+  icon?: string;
+  collapsible?: boolean;
   items: NavItem[];
 };
 
 export const NAV_GROUPS: NavGroup[] = [
   {
     label: "OVERVIEW",
+    collapsible: false,
     items: [
       {
         title: "Dashboard",
@@ -45,6 +49,9 @@ export const NAV_GROUPS: NavGroup[] = [
   },
   {
     label: "BUSINESS MANAGEMENT",
+    title: "Business Management",
+    icon: "Briefcase",
+    collapsible: true,
     items: [
       {
         title: "CRM & Leads",
@@ -106,6 +113,9 @@ export const NAV_GROUPS: NavGroup[] = [
   },
   {
     label: "DIGITAL MARKETING",
+    title: "Digital Marketing",
+    icon: "TrendingUp",
+    collapsible: true,
     items: [
       {
         title: "SEO Management",
@@ -191,6 +201,9 @@ export const NAV_GROUPS: NavGroup[] = [
   },
   {
     label: "MARKETING AUTOMATION",
+    title: "Marketing Automation",
+    icon: "Zap",
+    collapsible: true,
     items: [
       {
         title: "Email Marketing",
@@ -236,6 +249,9 @@ export const NAV_GROUPS: NavGroup[] = [
   },
   {
     label: "CLIENT ASSETS",
+    title: "Client Assets",
+    icon: "KeyRound",
+    collapsible: true,
     items: [
       {
         title: "Credentials Vault",
@@ -273,6 +289,9 @@ export const NAV_GROUPS: NavGroup[] = [
   },
   {
     label: "FINANCE",
+    title: "Finance",
+    icon: "Landmark",
+    collapsible: true,
     items: [
       {
         title: "Invoices",
@@ -334,6 +353,9 @@ export const NAV_GROUPS: NavGroup[] = [
   },
   {
     label: "HUMAN RESOURCES",
+    title: "Human Resources",
+    icon: "Users",
+    collapsible: true,
     items: [
       {
         title: "Employees",
@@ -395,6 +417,9 @@ export const NAV_GROUPS: NavGroup[] = [
   },
   {
     label: "ADMINISTRATION",
+    title: "Administration",
+    icon: "Settings",
+    collapsible: true,
     items: [
       {
         title: "User Management",

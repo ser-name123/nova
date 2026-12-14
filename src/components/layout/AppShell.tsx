@@ -50,63 +50,155 @@ function SidebarNav({
   canViewPath: (href: string) => boolean;
 }) {
   const pathname = usePathname();
+  const [openGroup, setOpenGroup] = useState<string | null | undefined>(undefined);
+
+  const defaultOpenGroup =
+    NAV_GROUPS.find(
+      (g) => g.collapsible && g.items.some((item) => pathname === item.href)
+    )?.label ?? null;
+
+  const currentOpenGroup = openGroup === undefined ? defaultOpenGroup : openGroup;
+
+  function toggleGroup(label: string, currentlyOpen: boolean) {
+    setOpenGroup(currentlyOpen ? null : label);
+  }
 
   return (
-    <nav className="min-h-0 flex-1 overflow-y-auto px-3 py-4 space-y-5">
+    <nav className="min-h-0 flex-1 overflow-y-auto px-2.5 py-3 space-y-1">
       {NAV_GROUPS.map((group) => {
         const visibleItems = group.items.filter((item) => canViewPath(item.href));
         if (visibleItems.length === 0) return null;
-        return (
-        <div key={group.label}>
-          {!collapsed && (
-            <div className="mb-1.5 px-2.5 text-[10px] font-semibold tracking-wider text-muted/80 uppercase">
-              {group.label}
-            </div>
-          )}
-          <div className="space-y-0.5">
-            {visibleItems.map((item) => {
-              const active = pathname === item.href;
-              return (
-                <Link
-                  key={item.href}
-                  href={item.href}
-                  onClick={onNavigate}
-                  title={collapsed ? item.title : undefined}
-                  className={`group flex items-center justify-between rounded-lg px-2.5 py-2 text-[13px] font-medium transition-colors ${
-                    active
-                      ? "nova-gradient text-white shadow-xs"
-                      : "text-muted hover:bg-background hover:text-foreground"
-                  }`}
-                >
-                  <span className="flex items-center gap-2.5 truncate">
-                    <NavIcon
-                      name={item.icon}
-                      className={`h-4 w-4 shrink-0 ${
-                        active
-                          ? "text-white"
-                          : "text-muted group-hover:text-brand-primary"
-                      }`}
-                    />
-                    {!collapsed && (
-                      <span className="truncate">{item.title}</span>
+
+        const hasActiveItem = visibleItems.some((item) => pathname === item.href);
+        const isCollapsible = Boolean(group.collapsible) && !collapsed;
+        const isOpen = isCollapsible ? currentOpenGroup === group.label : true;
+
+        if (!isCollapsible) {
+          return (
+            <div key={group.label} className="space-y-0.5 pb-1.5">
+              {visibleItems.map((item) => {
+                const active = pathname === item.href;
+                return (
+                  <Link
+                    key={item.href}
+                    href={item.href}
+                    onClick={onNavigate}
+                    title={collapsed ? item.title : undefined}
+                    className={`group flex items-center justify-between rounded-lg px-2.5 py-2 text-[13px] font-medium transition-colors ${
+                      active
+                        ? "nova-gradient text-white shadow-xs"
+                        : "text-muted hover:bg-background hover:text-foreground"
+                    }`}
+                  >
+                    <span className="flex items-center gap-2.5 truncate">
+                      <NavIcon
+                        name={item.icon}
+                        className={`h-4 w-4 shrink-0 ${
+                          active
+                            ? "text-white"
+                            : "text-muted group-hover:text-brand-primary"
+                        }`}
+                      />
+                      {!collapsed && (
+                        <span className="truncate">{item.title}</span>
+                      )}
+                    </span>
+                    {!collapsed && item.badge && (
+                      <span
+                        className={`ml-2 rounded-full px-1.5 py-0.5 text-[10px] font-semibold ${
+                          active
+                            ? "bg-white/20 text-white"
+                            : "bg-brand-primary/12 text-brand-primary"
+                        }`}
+                      >
+                        {item.badge}
+                      </span>
                     )}
-                  </span>
-                  {!collapsed && item.badge && (
-                    <span
-                      className={`ml-2 rounded-full px-1.5 py-0.5 text-[10px] font-semibold ${
+                  </Link>
+                );
+              })}
+            </div>
+          );
+        }
+
+        return (
+          <div key={group.label} className="py-0.5">
+            <button
+              type="button"
+              onClick={() => toggleGroup(group.label, isOpen)}
+              aria-expanded={isOpen}
+              className={`group flex w-full items-center justify-between rounded-lg px-2 py-2 text-[13px] font-medium transition-colors ${
+                hasActiveItem || isOpen
+                  ? "bg-background/70 text-foreground"
+                  : "text-muted hover:bg-background/50 hover:text-foreground"
+              }`}
+            >
+              <span className="flex items-center gap-2 truncate">
+                {isOpen ? (
+                  <ChevronDown className="h-3.5 w-3.5 shrink-0 text-muted group-hover:text-foreground" />
+                ) : (
+                  <ChevronRight className="h-3.5 w-3.5 shrink-0 text-muted group-hover:text-foreground" />
+                )}
+                {group.icon && (
+                  <NavIcon
+                    name={group.icon}
+                    className={`h-4 w-4 shrink-0 ${
+                      hasActiveItem
+                        ? "text-brand-primary"
+                        : "text-muted group-hover:text-brand-primary"
+                    }`}
+                  />
+                )}
+                <span className="truncate">{group.title ?? group.label}</span>
+              </span>
+              <span className="ml-2 text-[10px] text-muted/70">
+                {visibleItems.length}
+              </span>
+            </button>
+
+            {isOpen && (
+              <div className="mt-1 ml-3.5 space-y-0.5 border-l border-surface-border/70 pl-2.5">
+                {visibleItems.map((item) => {
+                  const active = pathname === item.href;
+                  return (
+                    <Link
+                      key={item.href}
+                      href={item.href}
+                      onClick={onNavigate}
+                      className={`group flex items-center justify-between rounded-lg px-2.5 py-1.5 text-[12.5px] font-medium transition-colors ${
                         active
-                          ? "bg-white/20 text-white"
-                          : "bg-brand-primary/12 text-brand-primary"
+                          ? "nova-gradient text-white shadow-xs"
+                          : "text-muted hover:bg-background hover:text-foreground"
                       }`}
                     >
-                      {item.badge}
-                    </span>
-                  )}
-                </Link>
-              );
-            })}
+                      <span className="flex items-center gap-2 truncate">
+                        <NavIcon
+                          name={item.icon}
+                          className={`h-3.5 w-3.5 shrink-0 ${
+                            active
+                              ? "text-white"
+                              : "text-muted group-hover:text-brand-primary"
+                          }`}
+                        />
+                        <span className="truncate">{item.title}</span>
+                      </span>
+                      {item.badge && (
+                        <span
+                          className={`ml-2 rounded-full px-1.5 py-0.5 text-[10px] font-semibold ${
+                            active
+                              ? "bg-white/20 text-white"
+                              : "bg-brand-primary/12 text-brand-primary"
+                          }`}
+                        >
+                          {item.badge}
+                        </span>
+                      )}
+                    </Link>
+                  );
+                })}
+              </div>
+            )}
           </div>
-        </div>
         );
       })}
     </nav>
@@ -288,7 +380,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
       {/* Left Sidebar */}
       <aside
-        className={`fixed inset-y-0 left-0 z-50 flex h-screen flex-col border-r border-surface-border bg-surface transition-all duration-200 ${
+        className={`fixed inset-y-0 left-0 z-50 flex h-screen flex-col border-r border-surface-border bg-surface transition-all duration-200 print:hidden ${
           collapsed ? "w-[74px]" : "w-[84vw] max-w-[280px] lg:w-68"
         } ${mobileOpen ? "translate-x-0" : "-translate-x-full lg:translate-x-0"}`}
       >
@@ -394,12 +486,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
       {/* Main Content Area */}
       <div
-        className={`flex min-w-0 flex-1 flex-col transition-all duration-200 ${
+        className={`flex min-w-0 flex-1 flex-col transition-all duration-200 print:pl-0 ${
           collapsed ? "lg:pl-[74px]" : "lg:pl-68"
         }`}
       >
         {/* Top Bar */}
-        <header className="sticky top-0 z-30 flex h-14 items-center justify-between gap-2 border-b border-surface-border bg-surface/95 px-3 backdrop-blur-xl lg:h-16 lg:gap-3 lg:px-6">
+        <header className="sticky top-0 z-30 flex h-14 items-center justify-between gap-2 border-b border-surface-border bg-surface/95 px-3 backdrop-blur-xl print:hidden lg:h-16 lg:gap-3 lg:px-6">
           {/* Mobile Brand + Search */}
           <div className="flex min-w-0 flex-1 items-center gap-2 lg:max-w-xl lg:gap-3">
             <Link href="/" className="flex shrink-0 items-center gap-2 lg:hidden">

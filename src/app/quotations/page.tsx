@@ -9,11 +9,13 @@ import {
   CheckCircle2,
   Download,
   FileSpreadsheet,
+  FileText,
   LayoutGrid,
   LayoutTemplate,
   List,
   Pencil,
   Plus,
+  Printer,
   Search,
   Send,
   Sparkles,
@@ -21,9 +23,23 @@ import {
   X,
 } from "lucide-react";
 import { MiniSparkline } from "@/components/charts/MiniCharts";
+import { CorporateQuotationDocument } from "@/components/quotations/CorporateQuotationDocument";
 import { usePermissions } from "@/lib/permissions";
 import { downloadPdf } from "@/lib/pdf";
-import { QUOTE_CYCLES, cycleOf, type QuoteLineItem, type QuoteMilestone, type QuoteRecord, type QuoteStatus } from "@/lib/quotations";
+import {
+  QUOTE_CYCLES,
+  cycleOf,
+  type QuoteCorporateMeta,
+  type QuoteLineItem,
+  type QuoteMilestone,
+  type QuoteRecord,
+  type QuoteStatus,
+  type QuoteTemplateChoice,
+} from "@/lib/quotations";
+import {
+  DEFAULT_QUOTATION_TEMPLATE_SETTINGS,
+  type QuotationTemplateSettings,
+} from "@/lib/quotation-settings";
 import { TAX_REGIONS, taxLabelForCurrency } from "@/lib/proposals";
 import type { ClientRecord } from "@/lib/clients";
 import type { ProposalRecord } from "@/lib/proposals";
@@ -150,6 +166,12 @@ export default function QuotationsPage() {
   const [status, setStatus] = useState<QuoteStatus>("Draft");
   const [notes, setNotes] = useState("Taxes as applicable. Payment due within 7 days of invoice.");
   const [saving, setSaving] = useState(false);
+  const [quoteSettings, setQuoteSettings] = useState<QuotationTemplateSettings>(
+    DEFAULT_QUOTATION_TEMPLATE_SETTINGS
+  );
+  const [templateOption, setTemplateOption] = useState<QuoteTemplateChoice>("inherit");
+  const [corporateMeta, setCorporateMeta] = useState<QuoteCorporateMeta>({});
+  const [corporatePreviewQuote, setCorporatePreviewQuote] = useState<QuoteRecord | null>(null);
   // Billing cycles — built-ins plus any the user adds (dynamic).
   const [cycleOptions, setCycleOptions] = useState<string[]>(QUOTE_CYCLES);
   const [newCycle, setNewCycle] = useState("");
@@ -180,16 +202,18 @@ export default function QuotationsPage() {
   const loadData = useCallback(async () => {
     setLoading(true);
     try {
-      const [qtRes, clRes, prRes, svcRes] = await Promise.all([
+      const [qtRes, clRes, prRes, svcRes, cfgRes] = await Promise.all([
         fetch("/api/quotations", { cache: "no-store" }).then((r) => r.json()).catch(() => ({})),
         fetch("/api/clients", { cache: "no-store" }).then((r) => r.json()).catch(() => ({})),
         fetch("/api/proposals", { cache: "no-store" }).then((r) => r.json()).catch(() => ({})),
         fetch("/api/admin/services", { cache: "no-store" }).then((r) => r.json()).catch(() => ({})),
+        fetch("/api/admin/quotation-settings", { cache: "no-store" }).then((r) => r.json()).catch(() => ({})),
       ]);
       if (Array.isArray(qtRes?.quotations)) setQuotes(qtRes.quotations);
       if (Array.isArray(clRes?.clients)) setClients(clRes.clients);
       if (Array.isArray(prRes?.proposals)) setProposals(prRes.proposals);
       if (Array.isArray(svcRes?.services)) setServicesCatalog(svcRes.services);
+      if (cfgRes?.settings) setQuoteSettings(cfgRes.settings);
     } finally {
       setLoading(false);
     }
@@ -322,6 +346,8 @@ export default function QuotationsPage() {
     setValidUntil("2026-12-31");
     setStatus("Draft");
     setNotes("Taxes as applicable. Payment due within 7 days of invoice.");
+    setTemplateOption("inherit");
+    setCorporateMeta({});
     setCycleOptions(QUOTE_CYCLES);
     setNewCycle("");
     setWizardOpen(true);
@@ -341,6 +367,8 @@ export default function QuotationsPage() {
     setValidUntil(q.validUntil);
     setStatus(q.status);
     setNotes(q.notes ?? "");
+    setTemplateOption(q.templateOption ?? "inherit");
+    setCorporateMeta(q.corporateMeta ?? {});
     // Include any custom cycles saved on the quote's items in the dropdown.
     const used = q.items.map((it) => cycleOf(it));
     setCycleOptions(Array.from(new Set([...QUOTE_CYCLES, ...used])));
@@ -372,6 +400,8 @@ export default function QuotationsPage() {
             validUntil,
             status: targetStatus,
             notes,
+            templateOption,
+            corporateMeta,
           }),
         });
         const data = await res.json();
@@ -406,6 +436,8 @@ export default function QuotationsPage() {
             validUntil,
             status: targetStatus,
             notes,
+            templateOption,
+            corporateMeta,
           }),
         });
         const data = await res.json();
@@ -468,7 +500,14 @@ export default function QuotationsPage() {
     }
   }
 
-  function downloadQuotePdf(q: QuoteRecord) {
+  function resolveTemplate(q: QuoteRecord): "option1" | "option2" {
+    if (q.templateOption === "option1" || q.templateOption === "option2") {
+      return q.templateOption;
+    }
+    return quoteSettings.defaultTemplate;
+  }
+
+  function downloadCompactPdf(q: QuoteRecord) {
     const t = calc(q.items, q.discountPct, q.taxPct);
     const sym = q.symbol === "₹" ? "Rs." : q.symbol;
     downloadPdf(`${q.id}-${q.client.replace(/\s+/g, "-")}`, {
@@ -507,8 +546,17 @@ export default function QuotationsPage() {
     notify(`Quotation ${q.id} PDF downloaded.`);
   }
 
+  function downloadQuotePdf(q: QuoteRecord) {
+    if (resolveTemplate(q) === "option2") {
+      setCorporatePreviewQuote(q);
+      return;
+    }
+    downloadCompactPdf(q);
+  }
+
   return (
-    <div className="mx-auto max-w-7xl space-y-6">
+    <div className="mx-auto max-w-7xl space-y-6 print:max-w-none print:space-y-0">
+      <div className={corporatePreviewQuote ? "space-y-6 print:hidden" : "space-y-6"}>
       {toast && (
         <div className="fixed right-5 bottom-5 z-[70] flex items-center gap-2 rounded-xl border border-brand-green/30 bg-surface px-4 py-2.5 text-xs font-semibold text-brand-teal shadow-xl dark:text-brand-green">
           <CheckCircle2 className="h-4 w-4" />
@@ -1256,22 +1304,116 @@ export default function QuotationsPage() {
 
                 {step === 4 && (
                   <div className="space-y-4">
-                    <div>
-                      <label className="mb-1 block text-xs font-semibold text-muted">
-                        Quotation Status
-                      </label>
-                      <select
-                        value={status}
-                        onChange={(e) => setStatus(e.target.value as QuoteStatus)}
-                        className="w-full rounded-xl border border-surface-border bg-background px-3 py-2 text-xs focus:border-brand-primary focus:outline-none"
-                      >
-                        {STATUSES.map((st) => (
-                          <option key={st} value={st}>
-                            {st}
-                          </option>
-                        ))}
-                      </select>
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      <div>
+                        <label className="mb-1 block text-xs font-semibold text-muted">
+                          Quotation Status
+                        </label>
+                        <select
+                          value={status}
+                          onChange={(e) => setStatus(e.target.value as QuoteStatus)}
+                          className="w-full rounded-xl border border-surface-border bg-background px-3 py-2 text-xs focus:border-brand-primary focus:outline-none"
+                        >
+                          {STATUSES.map((st) => (
+                            <option key={st} value={st}>
+                              {st}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+
+                      {quoteSettings.allowPerQuoteOverride && (
+                        <div>
+                          <label className="mb-1 block text-xs font-semibold text-muted">
+                            PDF Template Format
+                          </label>
+                          <select
+                            value={templateOption}
+                            onChange={(e) =>
+                              setTemplateOption(e.target.value as QuoteTemplateChoice)
+                            }
+                            className="w-full rounded-xl border border-surface-border bg-background px-3 py-2 text-xs focus:border-brand-primary focus:outline-none"
+                          >
+                            <option value="inherit">
+                              Admin Default ({quoteSettings.defaultTemplate === "option2" ? "Option 2 · Corporate 14-Page" : "Option 1 · Compact GST"})
+                            </option>
+                            <option value="option1">Option 1 · Compact GST Quotation</option>
+                            <option value="option2">Option 2 · Corporate 14-Page Proposal</option>
+                          </select>
+                        </div>
+                      )}
                     </div>
+
+                    {(templateOption === "option2" ||
+                      (templateOption === "inherit" &&
+                        quoteSettings.defaultTemplate === "option2")) && (
+                      <div className="space-y-3 rounded-xl border border-brand-primary/30 bg-brand-primary/5 p-3.5">
+                        <div className="flex items-center gap-2 text-xs font-bold text-foreground">
+                          <FileText className="h-3.5 w-3.5 text-brand-primary" />
+                          Option 2 Corporate Cover &amp; Letter Details
+                        </div>
+                        <div className="grid gap-2.5 sm:grid-cols-2">
+                          <input
+                            value={corporateMeta.attentionTo ?? ""}
+                            onChange={(e) =>
+                              setCorporateMeta((m) => ({ ...m, attentionTo: e.target.value }))
+                            }
+                            placeholder="Kind Attn (e.g. Fayyaz Bhai)"
+                            className="rounded-lg border border-surface-border bg-background px-2.5 py-1.5 text-xs focus:border-brand-primary focus:outline-none"
+                          />
+                          <input
+                            value={corporateMeta.attentionRole ?? ""}
+                            onChange={(e) =>
+                              setCorporateMeta((m) => ({ ...m, attentionRole: e.target.value }))
+                            }
+                            placeholder="Designation (e.g. Managing Director)"
+                            className="rounded-lg border border-surface-border bg-background px-2.5 py-1.5 text-xs focus:border-brand-primary focus:outline-none"
+                          />
+                          <input
+                            value={corporateMeta.clientPhone ?? ""}
+                            onChange={(e) =>
+                              setCorporateMeta((m) => ({ ...m, clientPhone: e.target.value }))
+                            }
+                            placeholder="Client Mobile (+971 ...)"
+                            className="rounded-lg border border-surface-border bg-background px-2.5 py-1.5 text-xs focus:border-brand-primary focus:outline-none"
+                          />
+                          <input
+                            value={corporateMeta.clientEmail ?? ""}
+                            onChange={(e) =>
+                              setCorporateMeta((m) => ({ ...m, clientEmail: e.target.value }))
+                            }
+                            placeholder="Client Email"
+                            className="rounded-lg border border-surface-border bg-background px-2.5 py-1.5 text-xs focus:border-brand-primary focus:outline-none"
+                          />
+                          <input
+                            value={corporateMeta.clientWebsite ?? ""}
+                            onChange={(e) =>
+                              setCorporateMeta((m) => ({ ...m, clientWebsite: e.target.value }))
+                            }
+                            placeholder="Client Website"
+                            className="rounded-lg border border-surface-border bg-background px-2.5 py-1.5 text-xs focus:border-brand-primary focus:outline-none"
+                          />
+                          <input
+                            value={corporateMeta.subject ?? ""}
+                            onChange={(e) =>
+                              setCorporateMeta((m) => ({ ...m, subject: e.target.value }))
+                            }
+                            placeholder="Letter Subject"
+                            className="rounded-lg border border-surface-border bg-background px-2.5 py-1.5 text-xs focus:border-brand-primary focus:outline-none"
+                          />
+                        </div>
+                        <textarea
+                          rows={2}
+                          value={corporateMeta.projectOverview ?? ""}
+                          onChange={(e) =>
+                            setCorporateMeta((m) => ({ ...m, projectOverview: e.target.value }))
+                          }
+                          placeholder="Project Overview paragraph (optional — uses Nova Tech default if blank)"
+                          className="w-full rounded-lg border border-surface-border bg-background px-2.5 py-1.5 text-xs focus:border-brand-primary focus:outline-none"
+                        />
+                      </div>
+                    )}
+
                     <div className="rounded-xl border border-surface-border bg-background/60 p-4 text-xs text-muted">
                       Review the live quotation preview on the right. Once ready, save as Draft or Send directly to the client.
                     </div>
@@ -1431,6 +1573,54 @@ export default function QuotationsPage() {
                 </button>
               </div>
             </div>
+          </div>
+        </div>
+      )}
+      </div>
+
+      {/* Option 2: Corporate 14-Page Proposal / Quotation Preview & Print Modal */}
+      {corporatePreviewQuote && (
+        <div className="fixed inset-0 z-50 flex flex-col bg-black/75 backdrop-blur-xs print:static print:bg-white">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-surface-border bg-surface px-6 py-3 print:hidden">
+            <div>
+              <p className="text-sm font-bold text-foreground">
+                {corporatePreviewQuote.id} · {corporatePreviewQuote.client} (Option 2 Corporate Proposal)
+              </p>
+              <p className="text-[11px] text-muted">
+                Branded multi-page A4 layout — click Print / Save PDF to export as PDF.
+              </p>
+            </div>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => downloadCompactPdf(corporatePreviewQuote)}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-surface-border bg-background px-3 py-2 text-xs font-semibold text-foreground hover:border-brand-primary"
+              >
+                <Download className="h-3.5 w-3.5" />
+                Option 1 Compact PDF
+              </button>
+              <button
+                type="button"
+                onClick={() => window.print()}
+                className="nova-gradient inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-semibold text-white shadow-xs"
+              >
+                <Printer className="h-3.5 w-3.5" />
+                Print / Save 14-Page PDF
+              </button>
+              <button
+                type="button"
+                onClick={() => setCorporatePreviewQuote(null)}
+                className="rounded-lg p-1.5 text-muted hover:bg-background hover:text-foreground"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+          </div>
+          <div className="flex-1 overflow-y-auto print:overflow-visible">
+            <CorporateQuotationDocument
+              quote={corporatePreviewQuote}
+              profile={quoteSettings.companyProfile}
+            />
           </div>
         </div>
       )}

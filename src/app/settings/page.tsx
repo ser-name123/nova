@@ -1,7 +1,11 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Building, Check, CheckCircle2, Palette, Settings, Sparkles } from "lucide-react";
+import { Building, Check, CheckCircle2, FileSpreadsheet, FileText, Palette, Settings, Sparkles } from "lucide-react";
+import {
+  DEFAULT_QUOTATION_TEMPLATE_SETTINGS,
+  type QuotationTemplateSettings,
+} from "@/lib/quotation-settings";
 
 const DECISIONS = [
   { key: "deployment", title: "1. Application Deployment", options: ["Only for Nova Tech internal use", "Build as SaaS from the beginning", "Internal first, SaaS expansion later"] },
@@ -31,6 +35,10 @@ export default function SettingsPage() {
   const [orgName, setOrgName] = useState("Nova Tech Digital");
   const [currency, setCurrency] = useState("INR (₹)");
   const [timezone, setTimezone] = useState("Asia/Kolkata (IST)");
+  const [quoteCfg, setQuoteCfg] = useState<QuotationTemplateSettings>(
+    DEFAULT_QUOTATION_TEMPLATE_SETTINGS
+  );
+  const [savingQuoteCfg, setSavingQuoteCfg] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -46,7 +54,35 @@ export default function SettingsPage() {
       // eslint-disable-next-line react-hooks/set-state-in-effect -- one-time hydration from persisted storage
       if (saved) setAccent(saved);
     } catch {}
+    fetch("/api/admin/quotation-settings")
+      .then((r) => r.json())
+      .then((d) => {
+        if (d?.settings) setQuoteCfg(d.settings);
+      })
+      .catch(() => {});
   }, []);
+
+  async function saveQuotationSettings(nextCfg?: QuotationTemplateSettings) {
+    const payload = nextCfg ?? quoteCfg;
+    setSavingQuoteCfg(true);
+    try {
+      const res = await fetch("/api/admin/quotation-settings", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      if (res.ok) {
+        const d = await res.json();
+        if (d?.settings) setQuoteCfg(d.settings);
+        notify("Quotation template settings saved to database.");
+      } else {
+        const err = await res.json().catch(() => ({}));
+        notify(err?.error || "Could not save quotation template settings.");
+      }
+    } finally {
+      setSavingQuoteCfg(false);
+    }
+  }
 
   function applyAccent(color: string) {
     setAccent(color);
@@ -72,8 +108,8 @@ export default function SettingsPage() {
           <h1 className="mt-1 text-2xl font-bold">System Settings &amp; Architecture Decisions</h1>
           <p className="text-sm text-muted">Configure multi-tenant SaaS organizations, white-label branding &amp; platform preferences.</p>
         </div>
-        <button type="button" onClick={() => notify("Settings &amp; architecture preferences saved.")} className="nova-gradient inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-xs font-semibold text-white shadow-xs">
-          <Settings className="h-4 w-4" /> Save Settings
+        <button type="button" onClick={() => saveQuotationSettings()} disabled={savingQuoteCfg} className="nova-gradient inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-xs font-semibold text-white shadow-xs disabled:opacity-60">
+          <Settings className="h-4 w-4" /> {savingQuoteCfg ? "Saving..." : "Save Settings"}
         </button>
       </div>
 
@@ -114,6 +150,137 @@ export default function SettingsPage() {
               <div className="grid h-9 w-9 place-items-center rounded-lg text-xs font-bold text-white" style={{ backgroundColor: accent }}>{orgName.slice(0, 1)}</div>
               <div><p className="text-xs font-semibold">{orgName}</p><p className="text-[11px] text-muted">{currency} · {timezone}</p></div>
             </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Quotation PDF Templates (Option 1 vs Option 2) */}
+      <div className="space-y-5 rounded-2xl border border-surface-border bg-surface p-6">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <div className="flex items-center gap-2 text-sm font-semibold">
+              <FileText className="h-4 w-4 text-brand-primary" />
+              Quotation PDF Template Format
+              <span className="rounded-full bg-brand-primary/12 px-2 py-0.5 text-[10px] font-semibold text-brand-primary">
+                Database Backed
+              </span>
+            </div>
+            <p className="mt-1 text-xs text-muted">
+              Choose the default Quotation format for <code className="text-foreground">/quotations</code> (Option 1 or Option 2). Staff can also switch per-quotation if enabled below.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => saveQuotationSettings()}
+            disabled={savingQuoteCfg}
+            className="nova-gradient inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold text-white shadow-xs disabled:opacity-60"
+          >
+            <CheckCircle2 className="h-3.5 w-3.5" />
+            {savingQuoteCfg ? "Saving..." : "Save Template Settings"}
+          </button>
+        </div>
+
+        <div className="grid gap-4 md:grid-cols-2">
+          <button
+            type="button"
+            onClick={() => setQuoteCfg((prev) => ({ ...prev, defaultTemplate: "option1" }))}
+            className={`rounded-2xl border p-4 text-left transition-all ${
+              quoteCfg.defaultTemplate === "option1"
+                ? "border-brand-primary bg-brand-primary/8 ring-1 ring-brand-primary/40"
+                : "border-surface-border bg-background/60 hover:border-brand-primary/40"
+            }`}
+          >
+            <div className="flex items-center justify-between">
+              <span className="inline-flex items-center gap-2 text-xs font-bold text-foreground">
+                <FileSpreadsheet className="h-4 w-4 text-brand-primary" />
+                Option 1 · Compact GST Quotation
+              </span>
+              {quoteCfg.defaultTemplate === "option1" && (
+                <span className="rounded-full bg-brand-green/15 px-2 py-0.5 text-[10px] font-semibold text-brand-teal dark:text-brand-green">
+                  Active Default
+                </span>
+              )}
+            </div>
+            <p className="mt-2 text-xs text-muted">
+              Fast, single-sheet commercial GST / multi-currency quotation with line items, tax breakdown, discount, and payment milestones.
+            </p>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setQuoteCfg((prev) => ({ ...prev, defaultTemplate: "option2" }))}
+            className={`rounded-2xl border p-4 text-left transition-all ${
+              quoteCfg.defaultTemplate === "option2"
+                ? "border-brand-primary bg-brand-primary/8 ring-1 ring-brand-primary/40"
+                : "border-surface-border bg-background/60 hover:border-brand-primary/40"
+            }`}
+          >
+            <div className="flex items-center justify-between">
+              <span className="inline-flex items-center gap-2 text-xs font-bold text-foreground">
+                <FileText className="h-4 w-4 text-brand-green" />
+                Option 2 · Corporate 14-Page Proposal / Quotation
+              </span>
+              {quoteCfg.defaultTemplate === "option2" && (
+                <span className="rounded-full bg-brand-green/15 px-2 py-0.5 text-[10px] font-semibold text-brand-teal dark:text-brand-green">
+                  Active Default
+                </span>
+              )}
+            </div>
+            <p className="mt-2 text-xs text-muted">
+              Full 14-page branded Nova Tech Digital Solutions booklet: Cover Page, Cover Letter, About Us, Mission/Vision, Services, Scope &amp; Deliverables, Cost Summary, Timeline &amp; Terms.
+            </p>
+          </button>
+        </div>
+
+        <label className="flex cursor-pointer items-center justify-between rounded-xl border border-surface-border bg-background/60 px-4 py-3 text-xs">
+          <div>
+            <p className="font-semibold text-foreground">Allow per-quotation template selection in /quotations</p>
+            <p className="text-[11px] text-muted">When enabled, sales team can switch between Option 1 and Option 2 on any individual quotation.</p>
+          </div>
+          <input
+            type="checkbox"
+            checked={quoteCfg.allowPerQuoteOverride}
+            onChange={(e) =>
+              setQuoteCfg((prev) => ({ ...prev, allowPerQuoteOverride: e.target.checked }))
+            }
+            className="h-4 w-4 accent-brand-primary"
+          />
+        </label>
+
+        <div className="rounded-xl border border-surface-border bg-background/50 p-4">
+          <p className="mb-3 text-xs font-bold text-foreground">
+            Option 2 Corporate Profile &amp; Signatory Defaults
+          </p>
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            {[
+              { key: "companyName", label: "Company Name" },
+              { key: "tagline", label: "Cover Tagline" },
+              { key: "website", label: "Website" },
+              { key: "email", label: "Footer Email" },
+              { key: "phone", label: "Footer Phone" },
+              { key: "address", label: "Office Address" },
+              { key: "signatoryName", label: "Signatory Name" },
+              { key: "signatoryTitle", label: "Signatory Title" },
+              { key: "signatoryPhone", label: "Signatory Mobile" },
+              { key: "signatoryEmail", label: "Signatory Email" },
+            ].map((f) => (
+              <div key={f.key}>
+                <label className="mb-1 block text-[11px] font-medium text-muted">{f.label}</label>
+                <input
+                  value={quoteCfg.companyProfile[f.key as keyof typeof quoteCfg.companyProfile]}
+                  onChange={(e) =>
+                    setQuoteCfg((prev) => ({
+                      ...prev,
+                      companyProfile: {
+                        ...prev.companyProfile,
+                        [f.key]: e.target.value,
+                      },
+                    }))
+                  }
+                  className="w-full rounded-lg border border-surface-border bg-surface px-2.5 py-1.5 text-xs focus:border-brand-primary focus:outline-none"
+                />
+              </div>
+            ))}
           </div>
         </div>
       </div>
