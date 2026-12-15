@@ -16,6 +16,8 @@
 # next.js
 /.next/
 /.next-app/
+/.next-dev/
+/.next-verify/
 /out/
 
 # production

@@ -102,7 +102,7 @@ export default function CrmPage() {
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
   const [website, setWebsite] = useState("");
-  const [service, setService] = useState("Website + SEO");
+  const [service, setService] = useState("");
   const [source, setSource] = useState("Manual Entry");
   const [stage, setStage] = useState("New");
   const [priority, setPriority] = useState<Priority>("Hot");
@@ -239,7 +239,7 @@ export default function CrmPage() {
   const [city, setCity] = useState("");
   const [industry, setIndustry] = useState("Real Estate & Infra");
   const [companySize, setCompanySize] = useState("11–50");
-  const [servicesMulti, setServicesMulti] = useState<string[]>(["Website Dev", "Technical SEO"]);
+  const [servicesMulti, setServicesMulti] = useState<string[]>([]);
   const [billingModel, setBillingModel] = useState<string>("Hybrid (Setup + MRR)");
   const [currency, setCurrency] = useState<string>("INR");
   const [currencyOptions, setCurrencyOptions] = useState<string[]>([
@@ -313,7 +313,7 @@ export default function CrmPage() {
     setEmail("");
     setPhone("");
     setWebsite("");
-    setService("Website + SEO");
+    setService("");
     setSource("Manual Entry");
     setStage("New");
     setPriority("Hot");
@@ -327,7 +327,7 @@ export default function CrmPage() {
     setCity("");
     setIndustry("Real Estate & Infra");
     setCompanySize("11–50");
-    setServicesMulti(["SEO", "Website Dev"]);
+    setServicesMulti([]);
     setBillingModel("Hybrid (Setup + MRR)");
     setCurrency("INR");
     setMrrValue("70000");

@@ -23,7 +23,7 @@ const securityHeaders = [
 ];
 
 const nextConfig: NextConfig = {
-  distDir: process.env.VERCEL ? ".next" : ".next-app",
+  distDir: process.env.NEXT_DIST_DIR || (process.env.VERCEL ? ".next" : ".next-app"),
   cacheComponents: true,
   partialPrefetching: false,
   // Never expose the X-Powered-By: Next.js fingerprint.

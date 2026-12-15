@@ -1,5 +1,10 @@
 export type ProjectStatus = "Planning" | "In Progress" | "Under Review" | "Completed";
-export type ProjectTask = { name: string; done: boolean };
+export type ProjectTask = {
+  name: string;
+  done: boolean;
+  assignee?: string;
+  hours?: number;
+};
 export type ProjectPriority = "High" | "Medium" | "Low";
 
 export type ProjectRecord = {

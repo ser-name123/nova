@@ -103,6 +103,13 @@ h1 {
   padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
 }
 
+/* Prevent parent space-y-* / space-x-* from adding margin to full-screen fixed overlays */
+.fixed.inset-0 {
+  margin: 0 !important;
+  margin-block: 0 !important;
+  margin-inline: 0 !important;
+}
+
 /* Subtle custom scrollbar */
 ::-webkit-scrollbar {
   width: 6px;

@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Building2,
@@ -284,6 +285,7 @@ const portalTone: Record<PortalStatus, string> = {
 };
 
 export default function ClientsPage() {
+  const router = useRouter();
   const { can, user: authUser } = usePermissions();
   const perm = {
     create: can("Client Portal & Profiles", "create"),
@@ -531,6 +533,14 @@ export default function ClientsPage() {
       runningCount: c.projects,
       doneCount: c.completedProjects ?? 0,
     };
+  }
+
+  // Jump to the Projects module pre-filtered to this client (optionally only
+  // running or only completed). Used by the clickable Running/Done counters.
+  function goToClientProjects(clientName: string, view?: "running" | "done") {
+    const params = new URLSearchParams({ client: clientName });
+    if (view) params.set("view", view);
+    router.push(`/projects?${params.toString()}`);
   }
 
   const managers = useMemo(
@@ -1090,14 +1100,24 @@ export default function ClientsPage() {
             <p className="mt-2 text-xs text-muted">{c.services}</p>
 
             <div className="mt-3 grid grid-cols-4 gap-2 text-center">
-              <div className="rounded-lg border border-surface-border bg-background/50 py-1.5">
+              <button
+                type="button"
+                onClick={() => goToClientProjects(c.name, "running")}
+                title={`View ${projStats.runningCount} running project(s) for ${c.name}`}
+                className="rounded-lg border border-surface-border bg-background/50 py-1.5 transition-colors hover:border-brand-primary/50 hover:bg-brand-primary/5"
+              >
                 <p className="text-sm font-bold text-brand-primary">{projStats.runningCount}</p>
                 <p className="text-[10px] text-muted">Running</p>
-              </div>
-              <div className="rounded-lg border border-surface-border bg-background/50 py-1.5">
+              </button>
+              <button
+                type="button"
+                onClick={() => goToClientProjects(c.name, "done")}
+                title={`View ${projStats.doneCount} completed project(s) for ${c.name}`}
+                className="rounded-lg border border-surface-border bg-background/50 py-1.5 transition-colors hover:border-brand-green/50 hover:bg-brand-green/5"
+              >
                 <p className="text-sm font-bold text-brand-teal dark:text-brand-green">{projStats.doneCount}</p>
                 <p className="text-[10px] text-muted">Done</p>
-              </div>
+              </button>
               <div
                 className={`rounded-lg border py-1.5 ${
                   discussions.length > 0
@@ -1205,12 +1225,22 @@ export default function ClientsPage() {
                     <td className="px-4 py-3 text-muted">{c.manager}</td>
                     <td className="px-4 py-3">
                       <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
-                        <span className="rounded bg-brand-primary/10 px-1.5 py-0.5 font-semibold text-brand-primary">
+                        <button
+                          type="button"
+                          onClick={() => goToClientProjects(c.name, "running")}
+                          title={`View running projects for ${c.name}`}
+                          className="rounded bg-brand-primary/10 px-1.5 py-0.5 font-semibold text-brand-primary hover:bg-brand-primary/20"
+                        >
                           {projStats.runningCount} Run
-                        </span>
-                        <span className="rounded bg-brand-green/15 px-1.5 py-0.5 font-semibold text-brand-teal dark:text-brand-green">
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => goToClientProjects(c.name, "done")}
+                          title={`View completed projects for ${c.name}`}
+                          className="rounded bg-brand-green/15 px-1.5 py-0.5 font-semibold text-brand-teal hover:bg-brand-green/25 dark:text-brand-green"
+                        >
                           {projStats.doneCount} Done
-                        </span>
+                        </button>
                         {discussions.length > 0 ? (
                           <span className="rounded bg-amber-500/15 px-1.5 py-0.5 font-semibold text-amber-500">
                             {discussions.length} Disc.
@@ -2164,8 +2194,8 @@ export default function ClientsPage() {
             <p className="mt-5 mb-2 text-xs font-semibold">Projects &amp; Linked Records</p>
             <div className="space-y-2">
               {[
-                { icon: FolderKanban, label: "Running Projects", n: getClientProjects(detail).runningCount },
-                { icon: CheckCircle2, label: "Completed Projects (Done)", n: getClientProjects(detail).doneCount },
+                { icon: FolderKanban, label: "Running Projects", n: getClientProjects(detail).runningCount, go: () => goToClientProjects(detail.name, "running") },
+                { icon: CheckCircle2, label: "Completed Projects (Done)", n: getClientProjects(detail).doneCount, go: () => goToClientProjects(detail.name, "done") },
                 { icon: TrendingUp, label: "New Projects in Discussion", n: getDiscussions(detail.name).length },
                 { icon: Receipt, label: "Open Invoices", n: detail.openInvoices },
                 { icon: KeyRound, label: "Stored Credentials", n: detail.credentials },
@@ -2176,7 +2206,7 @@ export default function ClientsPage() {
                   <button
                     key={r.label}
                     type="button"
-                    onClick={() => notify(`Opening ${r.label} for ${detail.name}…`)}
+                    onClick={() => (r.go ? r.go() : notify(`Opening ${r.label} for ${detail.name}…`))}
                     className="flex w-full items-center justify-between rounded-xl border border-surface-border bg-background/50 px-3.5 py-2.5 text-left hover:border-brand-primary/40"
                   >
                     <span className="inline-flex items-center gap-2 text-xs font-medium">

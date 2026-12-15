@@ -15,16 +15,23 @@ export async function PATCH(
     const updates = projectToRow(body);
     delete updates.id;
 
+    if (Object.keys(updates).length === 0) {
+      return NextResponse.json({ error: "No fields to update" }, { status: 400 });
+    }
+
     const supabase = getSupabaseAdminClient();
     const { data, error } = await supabase
       .from("projects")
       .update(updates)
       .eq("id", id)
       .select("*")
-      .single();
+      .maybeSingle();
 
     if (error) {
       return NextResponse.json({ error: error.message }, { status: 400 });
+    }
+    if (!data) {
+      return NextResponse.json({ error: "Project not found" }, { status: 404 });
     }
 
     return NextResponse.json({
